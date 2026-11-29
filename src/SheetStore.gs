@@ -107,6 +107,22 @@ function logRunStart_(task) {
   ]]);
   return row;
 }
+/**
+ * Ghi bước đang làm vào dòng "Đang chạy" của Nhật ký chạy (và console). Nếu lần chạy bị dừng ở 6 phút,
+ * ô Ghi chú cho biết nó kẹt ở bước nào.
+ */
+var RUN_PROGRESS_ = { row: 0, start: 0 };
+function progress_(msg) {
+  var sec = RUN_PROGRESS_.start ? Math.round((Date.now() - RUN_PROGRESS_.start) / 1000) : 0;
+  console.log('[' + sec + 's] ' + msg);
+  if (!RUN_PROGRESS_.row) return;
+  try {
+    var sheet = ss_().getSheetByName(CFG.TAB_NK_CHAY);
+    sheet.getRange(RUN_PROGRESS_.row, LOG_RUN_COLS.length).setValue('Đang chạy (' + sec + 's): ' + msg + ' — nếu không đổi nữa là đã bị Google dừng ở 6 phút');
+    SpreadsheetApp.flush();
+  } catch (e) { console.error(e); }
+}
+
 var RUN_PENDING_NOTE = 'Đang chạy... (nếu dòng này không đổi nữa thì lần chạy đã bị Google dừng vì quá 6 phút)';
 
 function logRun_(task, stats, start, note, row) {

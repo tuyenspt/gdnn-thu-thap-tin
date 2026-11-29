@@ -1,17 +1,18 @@
 /**
- * Tác vụ hằng ngày: tìm bài/video công khai trên Facebook, TikTok qua Serper.dev (kết quả Google Search thật),
+ * Tác vụ mỗi giờ: tìm bài/video công khai trên Facebook, TikTok qua Serper.dev (kết quả Google Search thật),
  * xem bài mới của các fanpage/tài khoản đã theo dõi, và tự thêm fanpage/tài khoản mới làm "Nguồn đề xuất".
  * Mọi link đều lấy từ kết quả tìm kiếm, không có link do AI tạo ra.
  */
 function timMangXaHoi() {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) return;
+  // Chạy cùng giờ với chayThuThap: chờ tối đa 3 phút để không bị bỏ lượt
+  if (!lock.tryLock(180000)) { console.log('Đang có lần chạy khác quá lâu, bỏ qua.'); return; }
   var start = Date.now();
   var stats = { sources: 0, scanned: 0, written: 0, newSources: 0, errors: 0 };
   var notes = [];
   try {
     var ctx = loadContext_();
-    var jobs = socialJobs_(ctx);
+    var jobs = nextSocialJobs_(socialJobs_(ctx));
     stats.sources = jobs.length;
 
     var res = serperSearchMany_(jobs);
@@ -54,11 +55,22 @@ function socialJobs_(ctx) {
     }
   });
   tracked.sort(function (a, b) { return a.last - b.last; });
-  tracked.slice(0, CFG.SOCIAL_TRACKED_PER_DAY).forEach(function (t) {
+  tracked.slice(0, CFG.SOCIAL_TRACKED_MAX).forEach(function (t) {
     var p = t.key.split('/')[0];
     jobs.push({ q: 'site:' + t.key + ' trường nghề trung cấp tuyển sinh', endpoint: 'search', platform: p, srcIdx: t.i });
   });
   return jobs;
+}
+
+/** Lấy SOCIAL_QUERIES_PER_RUN truy vấn kế tiếp trong vòng xoay (vị trí lưu ở Script Properties). */
+function nextSocialJobs_(all) {
+  if (!all.length) return [];
+  var n = Math.min(CFG.SOCIAL_QUERIES_PER_RUN, all.length);
+  var cur = Number(getProp_('SOCIAL_CURSOR', 0)) % all.length;
+  var out = [];
+  for (var k = 0; k < n; k++) out.push(all[(cur + k) % all.length]);
+  props_().setProperty('SOCIAL_CURSOR', String((cur + n) % all.length));
+  return out;
 }
 
 /** Đổi một kết quả Serper thành tin ứng viên; bỏ kết quả không phải bài/video MXH. */

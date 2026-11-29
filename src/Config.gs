@@ -100,15 +100,16 @@ var CFG = {
   SOCIAL_PLATFORMS: ['facebook.com', 'tiktok.com'],
   // Facebook dùng tìm kiếm web thường; TikTok dùng tab Video của Google (có tên kênh, ngày đăng)
   SERPER_ENDPOINT: { 'facebook.com': 'search', 'tiktok.com': 'videos' },
-  SOCIAL_TRACKED_PER_DAY: 10,   // số fanpage/tài khoản đã theo dõi được tra mỗi ngày
-  SOCIAL_MAX_AGE_DAYS: 10,
+  SOCIAL_TRACKED_MAX: 10,       // số fanpage/tài khoản đã theo dõi đưa vào vòng xoay (ưu tiên trang lâu chưa xem)
+  SOCIAL_QUERIES_PER_RUN: 8,    // chạy mỗi giờ: mỗi lần lấy 8 truy vấn kế tiếp trong vòng xoay
+  SOCIAL_MAX_AGE_DAYS: 3,
   // Bài MXH chỉ được ghi khi thuộc nhóm trọng tâm, hoặc điểm liên quan >= SOCIAL_MIN_RELEVANCE
   SOCIAL_FOCUS_TYPES: ['VBQPPL mới ban hành', 'Dự thảo lấy ý kiến', 'Sửa đổi, bãi bỏ, hết hiệu lực',
     'Vi phạm được phản ánh', 'Xử lý, kết luận thanh tra'],
   SOCIAL_MIN_RELEVANCE: 0.8,
-  SERPER_TIME_FILTER: 'qdr:w',  // chỉ lấy kết quả Google lập chỉ mục trong 1 tuần
+  SERPER_TIME_FILTER: 'qdr:d',  // chỉ lấy kết quả Google lập chỉ mục trong 24 giờ qua
   SERPER_NUM: 10,               // gói miễn phí trả tối đa 10 kết quả mỗi truy vấn
-  SERPER_MAX_PER_DAY: 40,       // trần số lượt gọi Serper mỗi ngày (chống tốn credit)
+  SERPER_MAX_PER_DAY: 200,      // trần số lượt gọi Serper mỗi ngày (8 lượt x 24 giờ = 192)
 
   // Chống nguồn rác
   SPAM_PATTERNS: ['casino', 'ca cuoc', 'nha cai', 'bet', 'slot', 'xo so', 'lo de', 'sex', 'cho vay', 'vay nhanh',

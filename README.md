@@ -7,7 +7,7 @@ Hệ thống tự lấy tin về **giáo dục nghề nghiệp, giáo dục thư
 | Tác vụ | Lịch | Việc làm |
 |---|---|---|
 | `chayThuThap` | Mỗi giờ | Lấy RSS của các nguồn *Đang theo dõi* và *Thử nghiệm* (nguồn *Hạ cấp* 6 giờ/lần). Nguồn không có RSS thì tự dò; nếu vẫn không có thì lấy qua Google News `site:tên-miền`. Quét thêm 8 truy vấn Google News theo từ khóa. Lọc trùng, lọc từ khóa, nhờ Gemini phân loại và tóm tắt, ghi vào tab **Tin tức**. Báo mới xuất hiện trong kết quả liên quan thì tự thêm vào tab **Nguồn tin** với trạng thái *Nguồn đề xuất*. |
-| `timMangXaHoi` | 7h sáng | Gọi **Serper.dev** (kết quả Google Search thật) với 6 truy vấn × 2 nền tảng (`site:facebook.com`, `site:tiktok.com`, lọc 1 tuần), cộng tối đa 10 fanpage/tài khoản đã theo dõi (`site:facebook.com/ten-trang`). Mọi link lấy từ kết quả tìm kiếm, không có link do AI tạo. Lọc từ khóa, Gemini (nếu có key) phân loại và tóm tắt đoạn trích. Chỉ ghi bài thuộc nhóm VBQPPL, dự thảo, sửa đổi/bãi bỏ, vi phạm, xử lý thanh tra, hoặc có điểm liên quan ≥ 0,8 (`SOCIAL_FOCUS_TYPES`, `SOCIAL_MIN_RELEVANCE`). Fanpage/tài khoản mới được thêm làm *Nguồn đề xuất*. Bài MXH ghi trạng thái *Chưa kiểm chứng*. Cả lần chạy mất khoảng 10–30 giây. |
+| `timMangXaHoi` | Mỗi giờ | Gọi **Serper.dev** (kết quả Google Search thật, lọc 24 giờ qua). Danh sách truy vấn gồm 7 cụm từ × 2 nền tảng (`site:facebook.com`, `site:tiktok.com`) cộng tối đa 10 fanpage/tài khoản đã theo dõi; mỗi giờ chạy 8 truy vấn kế tiếp theo vòng xoay (`SOCIAL_QUERIES_PER_RUN`), nên mỗi truy vấn được làm mới khoảng 3 giờ/lần. Mọi link lấy từ kết quả tìm kiếm, không có link do AI tạo. Chỉ ghi bài thuộc nhóm VBQPPL, dự thảo, sửa đổi/bãi bỏ, vi phạm, xử lý thanh tra, hoặc có điểm liên quan ≥ 0,8. Fanpage/tài khoản mới được thêm làm *Nguồn đề xuất*. Bài MXH ghi trạng thái *Chưa kiểm chứng*. |
 | `chamDiemNguon` | 23h | Chấm điểm mọi nguồn 0–100 và tự đổi trạng thái. |
 | `doGet` | Khi app gọi | API JSON chỉ đọc cho app di động/dashboard. |
 
@@ -97,4 +97,5 @@ Sau khi sửa file trong `src/`, chạy `./build.sh` để cập nhật `dist/Ta
 - **Thư viện Pháp luật, LuatVietnam**: không cào trực tiếp (dòng có ghi chú "Không cào"), chỉ lấy tiêu đề qua Google News.
 - **Hạn mức Apps Script** (tài khoản Gmail thường): mỗi lần chạy tối đa 6 phút, tổng 90 phút/ngày, 20.000 lượt gọi URL/ngày. Hệ thống tự dừng ở 4,5 phút và để phần còn lại cho lần sau.
 - **Chi phí Gemini**: khoảng 4 lượt phân loại mỗi giờ + vài lượt cho MXH mỗi ngày, không dùng Google Search grounding.
-- **Chi phí Serper**: khoảng 22 lượt/ngày (≈ 660 lượt/tháng), trần cứng `SERPER_MAX_PER_DAY` = 40 trong `Config.gs`. 2.500 lượt miễn phí dùng được khoảng 3 tháng; sau đó gói 50 USD / 50.000 lượt (hạn 6 tháng).
+- **Chi phí Serper**: 8 lượt/giờ = 192 lượt/ngày (≈ 5.800 lượt/tháng), trần cứng `SERPER_MAX_PER_DAY` = 200 trong `Config.gs`. 2.500 lượt miễn phí dùng được khoảng 13 ngày; sau đó gói 50 USD / 50.000 lượt (hạn 6 tháng) đủ cho khoảng 6 tháng. Giảm `SOCIAL_QUERIES_PER_RUN` nếu muốn tiết kiệm.
+- **Độ trễ**: Google thường lập chỉ mục bài Facebook/TikTok sau vài giờ đến vài ngày, nên chạy mỗi giờ giúp bắt bài sớm hơn nhưng không phải tức thì.

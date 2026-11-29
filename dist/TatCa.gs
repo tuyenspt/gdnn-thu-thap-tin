@@ -102,15 +102,16 @@ var CFG = {
   SOCIAL_PLATFORMS: ['facebook.com', 'tiktok.com'],
   // Facebook dùng tìm kiếm web thường; TikTok dùng tab Video của Google (có tên kênh, ngày đăng)
   SERPER_ENDPOINT: { 'facebook.com': 'search', 'tiktok.com': 'videos' },
-  SOCIAL_TRACKED_PER_DAY: 10,   // số fanpage/tài khoản đã theo dõi được tra mỗi ngày
-  SOCIAL_MAX_AGE_DAYS: 10,
+  SOCIAL_TRACKED_MAX: 10,       // số fanpage/tài khoản đã theo dõi đưa vào vòng xoay (ưu tiên trang lâu chưa xem)
+  SOCIAL_QUERIES_PER_RUN: 8,    // chạy mỗi giờ: mỗi lần lấy 8 truy vấn kế tiếp trong vòng xoay
+  SOCIAL_MAX_AGE_DAYS: 3,
   // Bài MXH chỉ được ghi khi thuộc nhóm trọng tâm, hoặc điểm liên quan >= SOCIAL_MIN_RELEVANCE
   SOCIAL_FOCUS_TYPES: ['VBQPPL mới ban hành', 'Dự thảo lấy ý kiến', 'Sửa đổi, bãi bỏ, hết hiệu lực',
     'Vi phạm được phản ánh', 'Xử lý, kết luận thanh tra'],
   SOCIAL_MIN_RELEVANCE: 0.8,
-  SERPER_TIME_FILTER: 'qdr:w',  // chỉ lấy kết quả Google lập chỉ mục trong 1 tuần
+  SERPER_TIME_FILTER: 'qdr:d',  // chỉ lấy kết quả Google lập chỉ mục trong 24 giờ qua
   SERPER_NUM: 10,               // gói miễn phí trả tối đa 10 kết quả mỗi truy vấn
-  SERPER_MAX_PER_DAY: 40,       // trần số lượt gọi Serper mỗi ngày (chống tốn credit)
+  SERPER_MAX_PER_DAY: 200,      // trần số lượt gọi Serper mỗi ngày (8 lượt x 24 giờ = 192)
 
   // Chống nguồn rác
   SPAM_PATTERNS: ['casino', 'ca cuoc', 'nha cai', 'bet', 'slot', 'xo so', 'lo de', 'sex', 'cho vay', 'vay nhanh',
@@ -1027,19 +1028,20 @@ function addProposedSource_(ctx, key, name, origin, kind, url, reason) {
 
 // ===== Social.gs =====
 /**
- * Tác vụ hằng ngày: tìm bài/video công khai trên Facebook, TikTok qua Serper.dev (kết quả Google Search thật),
+ * Tác vụ mỗi giờ: tìm bài/video công khai trên Facebook, TikTok qua Serper.dev (kết quả Google Search thật),
  * xem bài mới của các fanpage/tài khoản đã theo dõi, và tự thêm fanpage/tài khoản mới làm "Nguồn đề xuất".
  * Mọi link đều lấy từ kết quả tìm kiếm, không có link do AI tạo ra.
  */
 function timMangXaHoi() {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) return;
+  // Chạy cùng giờ với chayThuThap: chờ tối đa 3 phút để không bị bỏ lượt
+  if (!lock.tryLock(180000)) { console.log('Đang có lần chạy khác quá lâu, bỏ qua.'); return; }
   var start = Date.now();
   var stats = { sources: 0, scanned: 0, written: 0, newSources: 0, errors: 0 };
   var notes = [];
   try {
     var ctx = loadContext_();
-    var jobs = socialJobs_(ctx);
+    var jobs = nextSocialJobs_(socialJobs_(ctx));
     stats.sources = jobs.length;
 
     var res = serperSearchMany_(jobs);
@@ -1082,11 +1084,22 @@ function socialJobs_(ctx) {
     }
   });
   tracked.sort(function (a, b) { return a.last - b.last; });
-  tracked.slice(0, CFG.SOCIAL_TRACKED_PER_DAY).forEach(function (t) {
+  tracked.slice(0, CFG.SOCIAL_TRACKED_MAX).forEach(function (t) {
     var p = t.key.split('/')[0];
     jobs.push({ q: 'site:' + t.key + ' trường nghề trung cấp tuyển sinh', endpoint: 'search', platform: p, srcIdx: t.i });
   });
   return jobs;
+}
+
+/** Lấy SOCIAL_QUERIES_PER_RUN truy vấn kế tiếp trong vòng xoay (vị trí lưu ở Script Properties). */
+function nextSocialJobs_(all) {
+  if (!all.length) return [];
+  var n = Math.min(CFG.SOCIAL_QUERIES_PER_RUN, all.length);
+  var cur = Number(getProp_('SOCIAL_CURSOR', 0)) % all.length;
+  var out = [];
+  for (var k = 0; k < n; k++) out.push(all[(cur + k) % all.length]);
+  props_().setProperty('SOCIAL_CURSOR', String((cur + n) % all.length));
+  return out;
 }
 
 /** Đổi một kết quả Serper thành tin ứng viên; bỏ kết quả không phải bài/video MXH. */
@@ -1412,13 +1425,13 @@ function caiDat() {
   toast_('Đã cài đặt xong. Tiếp theo: dán GEMINI_API_KEY vào Script Properties rồi chọn "Bật lịch chạy tự động".');
 }
 
-/** Tạo lịch: thu thập mỗi giờ, MXH 7h sáng, chấm điểm 23h. */
+/** Tạo lịch: thu thập báo chí mỗi giờ, MXH mỗi giờ, chấm điểm 23h. */
 function batLichChay() {
   tatLichChay();
   ScriptApp.newTrigger('chayThuThap').timeBased().everyHours(1).create();
-  ScriptApp.newTrigger('timMangXaHoi').timeBased().atHour(7).everyDays(1).inTimezone(CFG.TZ).create();
+  ScriptApp.newTrigger('timMangXaHoi').timeBased().everyHours(1).create();
   ScriptApp.newTrigger('chamDiemNguon').timeBased().atHour(23).everyDays(1).inTimezone(CFG.TZ).create();
-  toast_('Đã bật lịch: thu thập mỗi giờ, tìm Facebook/TikTok 7h sáng, chấm điểm nguồn 23h.');
+  toast_('Đã bật lịch: thu thập báo chí mỗi giờ, tìm Facebook/TikTok mỗi giờ, chấm điểm nguồn 23h.');
 }
 
 function tatLichChay() {

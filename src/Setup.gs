@@ -77,13 +77,13 @@ function caiDat() {
   toast_('Đã cài đặt xong. Tiếp theo: dán GEMINI_API_KEY vào Script Properties rồi chọn "Bật lịch chạy tự động".');
 }
 
-/** Tạo lịch: thu thập mỗi giờ, MXH 7h sáng, chấm điểm 23h. */
+/** Tạo lịch: thu thập báo chí mỗi giờ, MXH mỗi giờ, chấm điểm 23h. */
 function batLichChay() {
   tatLichChay();
   ScriptApp.newTrigger('chayThuThap').timeBased().everyHours(1).create();
-  ScriptApp.newTrigger('timMangXaHoi').timeBased().atHour(7).everyDays(1).inTimezone(CFG.TZ).create();
+  ScriptApp.newTrigger('timMangXaHoi').timeBased().everyHours(1).create();
   ScriptApp.newTrigger('chamDiemNguon').timeBased().atHour(23).everyDays(1).inTimezone(CFG.TZ).create();
-  toast_('Đã bật lịch: thu thập mỗi giờ, tìm Facebook/TikTok 7h sáng, chấm điểm nguồn 23h.');
+  toast_('Đã bật lịch: thu thập báo chí mỗi giờ, tìm Facebook/TikTok mỗi giờ, chấm điểm nguồn 23h.');
 }
 
 function tatLichChay() {

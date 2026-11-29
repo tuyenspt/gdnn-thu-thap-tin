@@ -24,6 +24,7 @@ function chayThuThap() {
     processCandidates_(ctx, cands, stats, start, notes);
 
     saveContext_(ctx);
+    try { thongBaoTinMoi_(); } catch (e) { notes.push('Thông báo: ' + e.message.slice(0, 100)); }
   } catch (e) {
     stats.errors++; notes.push('LỖI: ' + e.message);
     console.error(e.stack || e);

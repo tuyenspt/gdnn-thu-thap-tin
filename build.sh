@@ -3,7 +3,7 @@
 cd "$(dirname "$0")"
 mkdir -p dist
 : > dist/TatCa.gs
-for f in Config Util SheetStore Feeds Gemini Serper Collector Social Scoring Setup Api; do
+for f in Config Util SheetStore Feeds Gemini Serper Collector Social Scoring Setup Notify Api; do
   printf '\n// ===== %s.gs =====\n' "$f" >> dist/TatCa.gs
   cat "src/$f.gs" >> dist/TatCa.gs
 done

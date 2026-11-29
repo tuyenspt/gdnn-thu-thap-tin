@@ -10,6 +10,7 @@ function onOpen() {
     .addItem('Chấm điểm nguồn ngay', 'chamDiemNguon')
     .addItem('Kiểm tra kết nối Gemini', 'kiemTraGemini')
     .addItem('Kiểm tra kết nối Serper', 'kiemTraSerper')
+    .addItem('Thử thông báo điện thoại (ntfy)', 'thuThongBao')
     .addSeparator()
     .addItem('Tắt lịch chạy', 'tatLichChay')
     .addToUi();

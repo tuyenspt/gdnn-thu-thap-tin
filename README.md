@@ -52,15 +52,53 @@ Từ lần sau mở Sheet sẽ có menu **Thu thập tin** để chạy tay từ
 
 > Không cần tài khoản dịch vụ (service account): Apps Script gắn với Sheet chạy bằng quyền tài khoản Google của bạn.
 
-### Bật API cho app di động / dashboard
+## App điện thoại "Tin GDNN" (Android và iPhone)
 
-Trong Apps Script: **Triển khai → Tùy chọn triển khai mới → Ứng dụng web**, *Thực thi dưới dạng*: Tôi, *Ai có quyền truy cập*: Bất kỳ ai. Lấy URL dạng `https://script.google.com/macros/s/.../exec`.
+App nằm ở thư mục [`app/`](app/). Đây là ứng dụng web cài được (PWA): mở một đường link trên điện thoại rồi thêm vào màn hình chính, app có biểu tượng riêng, chạy toàn màn hình, xem được tin đã tải khi mất mạng. Không cần lên Google Play/App Store, không cần tài khoản nhà phát triển.
 
-- Tin mới nhất: `.../exec?so=50&token=API_TOKEN`
-- Lọc: `&chu_de=Trung cấp`, `&muc_do=Cao`, `&tu_khoa=thông tư`
-- Danh sách nguồn và điểm: `.../exec?loai=nguon&token=API_TOKEN`
+Chức năng: bảng tin (lọc theo mức độ, loại tin, chủ đề, kênh, trạng thái duyệt; tìm kiếm không dấu), mở/chia sẻ bài gốc, **Duyệt / Loại bỏ** tin (kết quả dùng để chấm điểm "Được duyệt" của nguồn), **Gửi link** Facebook/TikTok/báo, màn hình **Theo dõi** (số tin theo ngày, loại, mức độ, kênh; nguồn theo trạng thái; nguồn điểm cao; các lần chạy và lỗi), thông báo đẩy qua app ntfy.
+
+### Bước 1. Bật API trong Apps Script
+
+1. **Cài đặt dự án → Thuộc tính tập lệnh**, thêm:
+   - `API_TOKEN` = một chuỗi bí mật tự đặt (ví dụ 20 ký tự ngẫu nhiên). Bắt buộc nếu muốn app gửi link và duyệt tin.
+   - Tùy chọn `NTFY_TOPIC` = tên kênh thông báo khó đoán, ví dụ `gdnn-7f3k9q2m` (xem Bước 3).
+   - Tùy chọn `APP_URL` = địa chỉ app (Bước 2), để bấm thông báo mở được app.
+2. **Triển khai → Tùy chọn triển khai mới → loại Ứng dụng web**. *Thực thi dưới dạng*: **Tôi**. *Người có quyền truy cập*: **Bất kỳ ai**. Bấm Triển khai, cấp quyền, chép **URL ứng dụng web** dạng `https://script.google.com/macros/s/…/exec`.
+3. Mỗi lần dán mã mới vào Apps Script: **Triển khai → Quản lý các bản triển khai → bút chì → Phiên bản: Phiên bản mới → Triển khai**. URL giữ nguyên.
+
+"Bất kỳ ai" nghĩa là ai có URL đều gọi được, nên **token là lớp bảo vệ**: không có đúng token thì không đọc, không ghi được gì.
+
+### Bước 2. Đưa app lên mạng (GitHub Pages)
+
+Workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) tự đưa thư mục `app/` lên GitHub Pages mỗi khi `app/` đổi trên nhánh `main`. Bật một lần: repo → **Settings → Pages → Source: GitHub Actions**. Địa chỉ app: `https://tuyenspt.github.io/gdnn-thu-thap-tin/`.
+
+GitHub Pages miễn phí chỉ dùng cho repo **công khai** (repo riêng tư cần gói GitHub Pro). Mã trong repo không chứa khóa hay token nào: mọi khóa nằm ở Script Properties, địa chỉ API và token nằm trên điện thoại của người dùng.
+
+### Bước 3. Cài lên điện thoại
+
+Mở app trên máy tính hoặc điện thoại → **Cài đặt** → dán URL ứng dụng web và token → **Lưu và kiểm tra**. Bấm **Tạo link cài cho máy khác**: link này chứa sẵn cấu hình, gửi cho điện thoại (Zalo, email cho chính mình) để không phải gõ lại. Link có token nên chỉ gửi cho người được phép.
+
+**Android (Chrome):** mở link → menu **⋮** → **Cài đặt ứng dụng** (hoặc **Thêm vào màn hình chính**) → **Cài đặt**. Hoặc vào tab Cài đặt của app, bấm **Cài app Tin GDNN**. Sau khi cài, trong Facebook/TikTok bấm **Chia sẻ → Tin GDNN** để gửi link thẳng vào app.
+
+**iPhone/iPad (Safari, iOS 16.4 trở lên):** mở link bằng **Safari** → nút **Chia sẻ** (ô vuông mũi tên lên) → **Thêm vào MH chính** → bật *Mở dưới dạng ứng dụng web* nếu có → **Thêm**. Trên iPhone không có mục chia sẻ vào app; dùng nút **Dán** ở tab Gửi link.
+
+**Thông báo đẩy (cả hai loại máy):** cài app miễn phí **ntfy** ([Google Play](https://play.google.com/store/apps/details?id=io.heckel.ntfy), [App Store](https://apps.apple.com/app/ntfy/id1625396347)) → **+ / Subscribe to topic** → nhập đúng `NTFY_TOPIC`, máy chủ `ntfy.sh`. Trong Apps Script chạy `thuThongBao` để thử. Sau mỗi lần thu thập, tin mới có *Mức độ* **Cao** sẽ được báo (đổi bằng `NTFY_LEVELS`, ví dụ `Cao,Trung bình`); quá 5 tin một lần thì gộp thành một thông báo. Lần đầu bật không báo lại tin cũ. Ai biết tên kênh ntfy đều đọc được thông báo (chỉ là tiêu đề, tóm tắt tin báo chí công khai), vì vậy đặt tên khó đoán.
+
+### API
+
+- `GET …/exec?loai=tin&so=300&token=…` tin mới nhất (lọc thêm `chu_de`, `muc_do`, `loai_tin`, `tu_khoa`)
+- `GET …/exec?loai=nguon&token=…` danh sách nguồn và điểm
+- `GET …/exec?loai=tong_quan&token=…` số liệu màn hình Theo dõi
+- `GET …/exec?loai=kiem_tra` kiểm tra kết nối (không cần token)
+- `POST …/exec` thân JSON dạng `text/plain`: `{"token":"…","hanh_dong":"gui_link","url":"…","ghi_chu":"…"}` hoặc `{"token":"…","hanh_dong":"duyet","ma_tin":"T0012","trang_thai":"Đã duyệt"}` (hoặc `Loại bỏ`)
 
 Looker Studio có thể nối thẳng vào Google Sheet để làm dashboard.
+
+### Muốn có bản cài đặt từ cửa hàng?
+
+- **Android (file APK / Google Play):** có thể đóng gói chính app này thành APK bằng Bubblewrap (Trusted Web Activity). Cài APK trực tiếp không tốn phí; đưa lên Google Play cần tài khoản nhà phát triển 25 USD (trả một lần).
+- **iPhone (App Store / TestFlight):** cần tài khoản Apple Developer 99 USD/năm và đóng gói bằng Capacitor hoặc Expo trên máy Mac/dịch vụ build. Apple thường từ chối app chỉ bọc một trang web, nên với nhu cầu nội bộ bản cài từ Safari là đủ.
 
 ## Cài đặt bằng clasp (cho người quen dòng lệnh)
 
@@ -88,7 +126,9 @@ Sau khi sửa file trong `src/`, chạy `./build.sh` để cập nhật `dist/Ta
 | `src/Feeds.gs` | Đọc RSS/Atom, dò RSS, Google News |
 | `src/SheetStore.gs` | Đọc/ghi Sheet theo tên cột |
 | `src/Setup.gs` | Cài đặt, menu, lịch chạy |
-| `src/Api.gs` | API JSON cho app |
+| `src/Api.gs` | API cho app: đọc tin, nguồn, tổng quan; gửi link; duyệt tin |
+| `src/Notify.gs` | Thông báo đẩy qua ntfy |
+| `app/` | App điện thoại (PWA): `index.html`, `app.js`, `styles.css`, `sw.js`, `manifest.webmanifest` |
 
 ## Giới hạn cần biết
 

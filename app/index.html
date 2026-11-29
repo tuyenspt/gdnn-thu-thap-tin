@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tin GDNN</title>
+  <meta name="description" content="Bảng tin văn bản pháp luật và vi phạm về giáo dục nghề nghiệp, GDTX, trung cấp, hệ 9+.">
+  <meta name="theme-color" content="#0e5d8c" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1620" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/favicon-32.png">
+  <!-- iPhone / iPad -->
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Tin GDNN">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="screenTitle">Bảng tin</h1>
+    <button id="refreshBtn" class="icon-btn" aria-label="Tải lại">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+    </button>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <main>
+    <!-- BẢNG TIN -->
+    <section id="view-tin" class="view">
+      <div class="search">
+        <input id="q" type="search" placeholder="Tìm tiêu đề, tóm tắt, trường, tỉnh…" autocomplete="off" enterkeyhint="search">
+      </div>
+      <div class="chips" id="levelChips" role="group" aria-label="Mức độ">
+        <button class="chip on" data-level="">Tất cả</button>
+        <button class="chip" data-level="Cao">Cao</button>
+        <button class="chip" data-level="Trung bình">Trung bình</button>
+        <button class="chip" data-level="Thấp">Thấp</button>
+      </div>
+      <div class="filters">
+        <select id="fType" aria-label="Loại tin"><option value="">Mọi loại tin</option></select>
+        <select id="fTopic" aria-label="Chủ đề"><option value="">Mọi chủ đề</option></select>
+        <select id="fChannel" aria-label="Kênh">
+          <option value="">Mọi kênh</option>
+          <option value="bao">Báo chí, cổng TTĐT</option>
+          <option value="mxh">Facebook, TikTok</option>
+          <option value="gui">Người dùng gửi</option>
+        </select>
+        <select id="fReview" aria-label="Kiểm duyệt">
+          <option value="">Mọi trạng thái</option>
+          <option value="cho">Chờ duyệt / chưa kiểm chứng</option>
+          <option value="Đã duyệt">Đã duyệt</option>
+        </select>
+      </div>
+      <p id="count" class="muted small"></p>
+      <ul id="list" class="list"></ul>
+      <p id="empty" class="empty" hidden>Không có tin phù hợp.</p>
+    </section>
+
+    <!-- GỬI LINK -->
+    <section id="view-gui" class="view" hidden>
+      <div class="card pad">
+        <h2>Gửi link Facebook, TikTok hoặc bài báo</h2>
+        <p class="muted">Thấy bài đáng chú ý mà hệ thống chưa lấy được? Dán link vào đây. Tin sẽ vào Bảng tin với trạng thái <b>Chưa kiểm chứng</b>, và fanpage/tài khoản mới sẽ được đề xuất làm nguồn theo dõi.</p>
+        <label for="linkUrl">Link</label>
+        <div class="row">
+          <input id="linkUrl" type="url" inputmode="url" placeholder="https://www.facebook.com/…">
+          <button id="pasteBtn" class="btn ghost" type="button">Dán</button>
+        </div>
+        <label for="linkNote">Ghi chú (không bắt buộc)</label>
+        <textarea id="linkNote" rows="3" placeholder="Ví dụ: phụ huynh phản ánh trường X thu phí sai quy định"></textarea>
+        <button id="sendLink" class="btn primary block">Gửi</button>
+        <p id="sendResult" class="small"></p>
+        <p class="muted small android-only">Trên Android, bạn cũng có thể bấm <b>Chia sẻ</b> ngay trong app Facebook/TikTok rồi chọn <b>Tin GDNN</b>.</p>
+      </div>
+    </section>
+
+    <!-- THEO DÕI -->
+    <section id="view-theodoi" class="view" hidden>
+      <div id="dash"><p class="muted">Đang tải…</p></div>
+    </section>
+
+    <!-- CÀI ĐẶT -->
+    <section id="view-caidat" class="view" hidden>
+      <div class="card pad" id="installCard">
+        <h2>Cài app lên điện thoại</h2>
+        <div id="installBody"></div>
+      </div>
+
+      <div class="card pad">
+        <h2>Kết nối hệ thống</h2>
+        <label for="apiUrl">Địa chỉ Ứng dụng web (Apps Script)</label>
+        <input id="apiUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+        <label for="apiToken">Mã truy cập (API_TOKEN)</label>
+        <input id="apiToken" type="password" placeholder="Mã đặt trong Script Properties" autocomplete="off">
+        <div class="row">
+          <button id="saveCfg" class="btn primary">Lưu và kiểm tra</button>
+          <button id="shareCfg" class="btn ghost">Tạo link cài cho máy khác</button>
+        </div>
+        <p id="cfgResult" class="small"></p>
+      </div>
+
+      <div class="card pad">
+        <h2>Thông báo đẩy</h2>
+        <p class="muted">Hệ thống gửi thông báo qua app miễn phí <b>ntfy</b> mỗi khi có tin mức độ Cao (văn bản mới, sửa đổi, vi phạm nghiêm trọng).</p>
+        <label for="ntfyTopic">Tên kênh ntfy (giống NTFY_TOPIC trong Apps Script)</label>
+        <input id="ntfyTopic" type="text" placeholder="gdnn-…" autocomplete="off" autocapitalize="off">
+        <div class="row">
+          <a id="ntfyOpen" class="btn ghost" target="_blank" rel="noopener">Mở trong app ntfy</a>
+        </div>
+        <ol class="small steps">
+          <li>Cài app <b>ntfy</b>: <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Android (Google Play)</a> · <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">iPhone (App Store)</a>.</li>
+          <li>Trong ntfy bấm <b>+</b> (Subscribe), nhập đúng tên kênh ở trên, máy chủ để mặc định <code>ntfy.sh</code>.</li>
+          <li>Cho phép ntfy gửi thông báo khi điện thoại hỏi.</li>
+        </ol>
+      </div>
+
+      <div class="card pad">
+        <h2>Bộ nhớ</h2>
+        <p class="muted small" id="cacheInfo"></p>
+        <button id="clearCache" class="btn ghost">Xóa dữ liệu đã lưu trên máy</button>
+        <p class="muted small">Phiên bản <span id="ver"></span></p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Chuyển màn hình">
+    <a href="#tin" data-view="tin" class="on">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 5h16v2H4zm0 4h16v2H4zm0 4h10v2H4zm0 4h10v2H4z"/></svg><span>Bảng tin</span></a>
+    <a href="#gui" data-view="gui">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7A3.1 3.1 0 0 1 3.9 12zM8 13h8v-2H8v2zm9-6h-4v1.9h4a3.1 3.1 0 0 1 0 6.2h-4V17h4a5 5 0 0 0 0-10z"/></svg><span>Gửi link</span></a>
+    <a href="#theodoi" data-view="theodoi">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg><span>Theo dõi</span></a>
+    <a href="#caidat" data-view="caidat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7 7 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.67 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.05.24.25.42.49.42h3.84c.24 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg><span>Cài đặt</span></a>
+  </nav>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

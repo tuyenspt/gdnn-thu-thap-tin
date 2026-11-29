@@ -245,3 +245,60 @@ a.kpi:active { transform: scale(.98); }
 .rank li b { float: right; font-variant-numeric: tabular-nums; color: var(--muted); }
 .rank .link-btn { color: var(--text); font-size: .88rem; max-width: 80%; }
 @media (max-width: 380px) { .tabbar span { font-size: .66rem; } }
+
+/* ---------- Trang chủ kiểu trang báo ---------- */
+:root { --serif: "Noto Serif", "Source Serif Pro", Georgia, "Times New Roman", serif; }
+.masthead { text-align: center; border-bottom: 3px double var(--text); padding: 4px 0 10px; margin-bottom: 10px; }
+.mast-date { margin: 0; font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.mast-title { font-family: var(--serif); font-size: 2.3rem; line-height: 1.05; margin: 4px 0 2px; font-weight: 800; letter-spacing: -.01em; }
+.mast-sub { margin: 0; font-size: .8rem; color: var(--muted); }
+.ticker { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: .82rem; color: var(--muted);
+  border-bottom: 1px solid var(--line); padding: 0 0 10px; margin-bottom: 14px; }
+.ticker b { color: var(--text); }
+.story { padding: 0; }
+.story h3 { font-family: var(--serif); margin: 3px 0 4px; line-height: 1.3; font-weight: 700; }
+.story h3 a, .story h3 span { color: var(--text); text-decoration: none; }
+.story h3 a:hover { color: var(--brand); text-decoration: underline; }
+.story h3 a:visited { color: var(--muted); }
+.story.large h3 { font-size: 1.55rem; line-height: 1.22; }
+.story.medium h3 { font-size: 1.08rem; }
+.story.small h3 { font-size: .97rem; font-weight: 600; }
+.dek { margin: 0 0 6px; font-size: .95rem; line-height: 1.5; }
+.story.medium .dek { font-size: .88rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.kicker { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--brand); }
+.kicker.hot { color: var(--high); }
+.byline { display: block; font-size: .78rem; color: var(--muted); }
+.byline b { color: var(--text); font-weight: 600; }
+.front { display: grid; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.lead { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.tops { display: grid; gap: 12px; }
+.tops .story { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.tops .story:last-child { border-bottom: 0; padding-bottom: 0; }
+.desks { display: grid; gap: 18px; margin-bottom: 18px; }
+.desk-h { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--text); padding-top: 6px; margin-bottom: 8px; }
+.desk-h h2 { font-family: var(--serif); font-size: 1.1rem; margin: 0; }
+.heads { list-style: none; margin: 10px 0 0; padding: 0; }
+.heads li { border-top: 1px solid var(--line); padding: 8px 0; }
+.wire-list { list-style: none; margin: 0; padding: 0; }
+.wire-list li { display: grid; grid-template-columns: 74px 1fr; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: .93rem; }
+.wire-list time { font-size: .75rem; color: var(--muted); grid-row: span 2; padding-top: 2px; }
+.wire-list a, .wire-list span:not(.wire-src) { color: var(--text); text-decoration: none; font-weight: 600; line-height: 1.35; }
+.wire-list a:visited { color: var(--muted); }
+.wire-src { font-size: .76rem; color: var(--muted); }
+@media (min-width: 760px) {
+  .front { grid-template-columns: 1.6fr 1fr; }
+  .lead { border-bottom: 0; border-right: 1px solid var(--line); padding: 0 18px 0 0; }
+  .story.large h3 { font-size: 2rem; }
+  .desks { grid-template-columns: 1fr 1fr; gap: 22px 28px; }
+  .mast-title { font-size: 3rem; }
+}
+@media (min-width: 1080px) { .desks { grid-template-columns: repeat(4, 1fr); } }
+.item h3 a { color: var(--text); text-decoration: none; }
+.item h3 a:visited { color: var(--muted); }
+.item .actions { display: flex; }
+.item:not(.open) .sum { -webkit-line-clamp: 3; }
+.adv summary { list-style: none; cursor: pointer; }
+.adv summary::-webkit-details-marker { display: none; }
+.adv summary h2 { display: inline; }
+.adv summary::after { content: " ▾"; color: var(--muted); }
+.adv[open] summary::after { content: " ▴"; }

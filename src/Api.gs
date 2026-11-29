@@ -11,8 +11,11 @@
  *   {"token":"...","hanh_dong":"gui_link","url":"...","ghi_chu":"..."}   người dùng gửi link FB/TikTok/báo
  *   {"token":"...","hanh_dong":"duyet","ma_tin":"T0012","trang_thai":"Đã duyệt"}
  *
- * Nếu Script Properties có API_TOKEN thì mọi lệnh đọc phải có đúng token.
- * Lệnh ghi LUÔN cần API_TOKEN (chưa đặt token thì app chỉ đọc được).
+ * Đọc tin: công khai (app mở là có tin, không cần cài đặt). Muốn bắt buộc token khi đọc thì đặt
+ *   Script Property READ_NEEDS_TOKEN = Có.
+ * Gửi link: không cần token, trần LINK_PER_DAY lượt/ngày (mặc định 50), tin ghi "Chưa kiểm chứng".
+ *   Muốn chỉ người có token mới gửi được thì đặt LINK_NEEDS_TOKEN = Có.
+ * Duyệt / loại bỏ tin: luôn cần API_TOKEN.
  */
 var REVIEW_CHOICES = ['Đã duyệt', 'Loại bỏ', 'Chờ duyệt', 'Chưa kiểm chứng'];
 var USER_LINK_CHANNEL = 'Người dùng gửi qua app';
@@ -21,7 +24,7 @@ function doGet(e) {
   var p = (e && e.parameter) || {};
   if (p.loai === 'kiem_tra') return json_({ ok: true, can_token: !!getProp_('API_TOKEN', ''), thoi_gian: fmtDate_(new Date()) });
   var need = getProp_('API_TOKEN', '');
-  if (need && p.token !== need) return json_({ loi: 'Sai hoặc thiếu token' });
+  if (need && getProp_('READ_NEEDS_TOKEN', '') === 'Có' && p.token !== need) return json_({ loi: 'Sai hoặc thiếu token' });
 
   try {
     if (p.loai === 'nguon') return json_(apiSources_());
@@ -36,13 +39,22 @@ function doPost(e) {
   var body = {};
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return json_({ loi: 'Dữ liệu gửi lên không phải JSON' }); }
   var need = getProp_('API_TOKEN', '');
-  if (!need) return json_({ loi: 'Chưa đặt API_TOKEN trong Script Properties nên app chưa được phép ghi.' });
-  if (body.token !== need) return json_({ loi: 'Sai hoặc thiếu token' });
+  var hasToken = !!need && body.token === need;
+  if (body.hanh_dong === 'gui_link' && !hasToken) {
+    if (getProp_('LINK_NEEDS_TOKEN', '') === 'Có') return json_({ loi: 'Cần mã quản trị để gửi link' });
+    if (dailyCounter_('guilink') >= Number(getProp_('LINK_PER_DAY', '50'))) return json_({ loi: 'Hôm nay đã nhận đủ số link cho phép, mai gửi tiếp nhé.' });
+  } else if (!hasToken) {
+    return json_({ loi: need ? 'Sai hoặc thiếu mã quản trị' : 'Chưa đặt API_TOKEN trong Script Properties nên chưa duyệt được tin.' });
+  }
 
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return json_({ loi: 'Hệ thống đang chạy thu thập, thử lại sau ít phút.' });
   try {
-    if (body.hanh_dong === 'gui_link') return json_(apiSubmitLink_(body));
+    if (body.hanh_dong === 'gui_link') {
+      var res = apiSubmitLink_(body);
+      if (res.ok && !res.trung && !hasToken) dailyCounter_('guilink', 1);
+      return json_(res);
+    }
     if (body.hanh_dong === 'duyet') return json_(apiReview_(body));
     return json_({ loi: 'Không rõ hành động' });
   } catch (err) {

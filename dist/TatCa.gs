@@ -16,6 +16,9 @@ var CFG = {
 
   // Giới hạn thời gian một lần chạy (Apps Script dừng ở 6 phút)
   TIME_BUDGET_MS: 4.5 * 60 * 1000,
+  GEMINI_MIN_LEFT_MS: 75000,        // còn ít hơn mức này thì không gọi thêm lô Gemini (một lần gọi có thể mất ~60 giây)
+  FEED_DISCOVERY_PER_RUN: 1,        // số nguồn được dò RSS mỗi lần chạy
+  FEED_DISCOVERY_MIN_LEFT_MS: 160000, // dò RSS chỉ khi còn đủ thời gian (một trang treo tốn tới ~2 phút)
 
   // Chỉ lấy tin đăng trong N ngày gần đây
   MAX_AGE_DAYS: 3,
@@ -418,11 +421,39 @@ function logRows_(tabName, rows) {
   sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
 }
 
-function logRun_(task, stats, start, note) {
-  logRows_(CFG.TAB_NK_CHAY, [[
-    fmtDate_(new Date()), task, stats.sources || 0, stats.scanned || 0, stats.written || 0,
-    stats.newSources || 0, stats.errors || 0, Math.round((Date.now() - start) / 1000), note || ''
+/**
+ * Ghi một dòng "Đang chạy" ngay khi tác vụ bắt đầu, trả về số dòng để logRun_ cập nhật khi xong.
+ * Nếu Google dừng tác vụ vì quá 6 phút, dòng này vẫn còn nên nhìn Nhật ký chạy là thấy.
+ */
+function logRunStart_(task) {
+  var sheet = ss_().getSheetByName(CFG.TAB_NK_CHAY);
+  if (!sheet) return 0;
+  var row = sheet.getLastRow() + 1;
+  sheet.getRange(row, 1, 1, LOG_RUN_COLS.length).setValues([[
+    fmtDate_(new Date()), task, '', '', '', '', '', '', RUN_PENDING_NOTE
   ]]);
+  return row;
+}
+var RUN_PENDING_NOTE = 'Đang chạy... (nếu dòng này không đổi nữa thì lần chạy đã bị Google dừng vì quá 6 phút)';
+
+function logRun_(task, stats, start, note, row) {
+  var vals = [[
+    fmtDate_(new Date(start)), task, stats.sources || 0, stats.scanned || 0, stats.written || 0,
+    stats.newSources || 0, stats.errors || 0, Math.round((Date.now() - start) / 1000), note || ''
+  ]];
+  var sheet = ss_().getSheetByName(CFG.TAB_NK_CHAY);
+  if (row && sheet && String(sheet.getRange(row, 2).getValue()) === task) {
+    sheet.getRange(row, 1, 1, LOG_RUN_COLS.length).setValues(vals);
+  } else {
+    logRows_(CFG.TAB_NK_CHAY, vals);
+  }
+}
+
+/** Ghi lại lần bị bỏ qua (đang có tác vụ khác giữ khóa), để không còn lần chạy "mất tích". */
+function logSkip_(task) {
+  try {
+    logRows_(CFG.TAB_NK_CHAY, [[fmtDate_(new Date()), task, 0, 0, 0, 0, 0, 0, 'Bỏ qua: đang có tác vụ khác chạy, lần sau chạy tiếp']]);
+  } catch (e) { console.error(e); }
 }
 
 function logSource_(buf, key, name, event, oldS, newS, score, reason) {
@@ -713,10 +744,12 @@ function isGoogleGoto_(url) {
  */
 function chayThuThap() {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) { console.log('Đang có lần chạy khác, bỏ qua.'); return; }
+  if (!lock.tryLock(10000)) { console.log('Đang có lần chạy khác, bỏ qua.'); logSkip_('Thu thập tin'); return; }
   var start = Date.now();
   var stats = { sources: 0, scanned: 0, written: 0, newSources: 0, errors: 0 };
   var notes = [];
+  var logRow = 0;
+  try { logRow = logRunStart_('Thu thập tin'); } catch (e) { console.error(e); }
   try {
     var ctx = loadContext_();
     var cands = [];
@@ -731,14 +764,17 @@ function chayThuThap() {
 
     // 3. Lọc, phân loại, ghi
     processCandidates_(ctx, cands, stats, start, notes);
-
     saveContext_(ctx);
+
+    // 4. Dò RSS cho nguồn chưa có (làm sau cùng, mỗi lần ít nguồn, vì trang cơ quan nhà nước
+    //    có thể treo tới 60 giây mỗi lần tải và từng làm cả lần chạy bị dừng ở 6 phút)
+    if (discoverFeeds_(ctx, start, notes)) saveContext_(ctx);
     try { thongBaoTinMoi_(); } catch (e) { notes.push('Thông báo: ' + e.message.slice(0, 100)); }
   } catch (e) {
     stats.errors++; notes.push('LỖI: ' + e.message);
     console.error(e.stack || e);
   } finally {
-    try { logRun_('Thu thập tin', stats, start, notes.join('; ').slice(0, 500)); } catch (e) { console.error(e); }
+    try { logRun_('Thu thập tin', stats, start, notes.join('; ').slice(0, 500), logRow); } catch (e) { console.error(e); }
     lock.releaseLock();
   }
 }
@@ -806,27 +842,13 @@ function noScrape_(s, r) {
 
 function collectFromSources_(ctx, due, cands, stats, start, notes) {
   var s = ctx.src, now = new Date();
-  var discoveries = 0;
   var jobs = []; // {i, url, mode}
 
+  // Nguồn chưa có RSS thì dùng ngay Google News site:, việc dò RSS để cuối lần chạy (discoverFeeds_)
   due.forEach(function (i) {
     var r = s.rows[i];
     var key = s.get(r, 'Khóa nguồn');
-    var feed = String(s.get(r, 'RSS đã xác minh') || '').trim();
-    var declared = String(s.get(r, 'RSS / API') || '').trim();
-    if (!feed && /^https?:\/\//i.test(declared)) feed = declared;
-
-    if (!feed && !noScrape_(s, r) && discoveries < 5 && timeLeft_(start) > 150000) {
-      discoveries++;
-      var found = discoverFeed_(s.get(r, 'Địa chỉ (URL)') || ('https://' + key));
-      feed = found || ('KHÔNG|' + Utilities.formatDate(now, CFG.TZ, 'yyyy-MM-dd'));
-      s.set(r, 'RSS đã xác minh', feed);
-      logSource_(ctx.srcLog, key, s.get(r, 'Tên nguồn'), found ? 'Tìm thấy RSS' : 'Không có RSS, dùng Google News site:', '', '', '', found || '');
-    } else if (/^KHÔNG\|/.test(feed)) {
-      var d = parseDate_(feed.split('|')[1]);
-      if (d && daysBetween_(d, now) >= 7 && discoveries < 5) { s.set(r, 'RSS đã xác minh', ''); } // thử lại lần sau
-    }
-
+    var feed = feedOf_(s, r);
     if (/^https?:\/\//i.test(feed)) jobs.push({ i: i, url: feed, mode: 'RSS' });
     else jobs.push({ i: i, url: gnewsUrl_('site:' + key + ' (nghề OR "thường xuyên" OR "trung cấp" OR "9+")'), mode: 'Google News site:' });
   });
@@ -854,6 +876,51 @@ function collectFromSources_(ctx, due, cands, stats, start, notes) {
     });
   }
   if (jobs.length && timeLeft_(start) <= 120000) notes.push('Hết giờ, còn nguồn chưa quét');
+}
+
+/** RSS đã xác minh của nguồn, hoặc RSS khai báo sẵn, hoặc '' / 'KHÔNG|ngày'. */
+function feedOf_(s, r) {
+  var feed = String(s.get(r, 'RSS đã xác minh') || '').trim();
+  var declared = String(s.get(r, 'RSS / API') || '').trim();
+  if (!feed && /^https?:\/\//i.test(declared)) feed = declared;
+  return feed;
+}
+
+/**
+ * Dò RSS cho tối đa CFG.FEED_DISCOVERY_PER_RUN nguồn chưa có RSS (hoặc dò thất bại từ 7 ngày trước).
+ * Ghi dấu "KHÔNG|ngày" vào Sheet TRƯỚC khi dò, để nếu trang treo làm lần chạy bị dừng thì lần sau không dò lại trang đó.
+ * Trả về true nếu có thay đổi cần lưu.
+ */
+function discoverFeeds_(ctx, start, notes) {
+  var s = ctx.src, now = new Date(), today = Utilities.formatDate(now, CFG.TZ, 'yyyy-MM-dd');
+  var col = s.col('RSS đã xác minh');
+  if (col < 0) return false;
+  var done = 0;
+  var due = dueSources_(ctx);
+  for (var n = 0; n < due.length; n++) {
+    if (done >= CFG.FEED_DISCOVERY_PER_RUN) break;
+    if (timeLeft_(start) < CFG.FEED_DISCOVERY_MIN_LEFT_MS) { notes.push('Để dò RSS lần sau'); break; }
+    var i = due[n], r = s.rows[i];
+    if (noScrape_(s, r)) continue;
+    var feed = feedOf_(s, r);
+    if (/^https?:\/\//i.test(feed)) continue;
+    if (/^KHÔNG\|/.test(feed)) {
+      var d = parseDate_(feed.split('|')[1]);
+      if (!d || daysBetween_(d, now) < 7) continue;
+    }
+    var key = s.get(r, 'Khóa nguồn');
+    var mark = 'KHÔNG|' + today;
+    s.set(r, 'RSS đã xác minh', mark);
+    s.sheet.getRange(s.headerRow + 1 + i, col + 1).setValue(mark);
+    SpreadsheetApp.flush();
+    done++;
+    var t0 = Date.now();
+    var found = discoverFeed_(s.get(r, 'Địa chỉ (URL)') || ('https://' + key));
+    if (found) s.set(r, 'RSS đã xác minh', found);
+    logSource_(ctx.srcLog, key, s.get(r, 'Tên nguồn'), found ? 'Tìm thấy RSS' : 'Không có RSS, dùng Google News site:', '', '', '', found || '');
+    notes.push('Dò RSS ' + key + ' (' + Math.round((Date.now() - t0) / 1000) + 's): ' + (found ? 'có' : 'không'));
+  }
+  return done > 0;
 }
 
 function collectFromGNews_(ctx, cands, stats) {
@@ -903,7 +970,7 @@ function processCandidates_(ctx, cands, stats, start, notes) {
 
   var accepted = [];
   for (var b = 0; b < pool.length; b += CFG.GEMINI_BATCH) {
-    if (timeLeft_(start) < 40000) { notes.push('Hết giờ khi phân loại, phần còn lại để lần sau'); break; }
+    if (timeLeft_(start) < CFG.GEMINI_MIN_LEFT_MS) { notes.push('Hết giờ khi phân loại, phần còn lại để lần sau'); break; }
     var batch = pool.slice(b, b + CFG.GEMINI_BATCH);
     var ai = null;
     if (hasKey) {
@@ -1033,13 +1100,17 @@ function addProposedSource_(ctx, key, name, origin, kind, url, reason) {
  * xem bài mới của các fanpage/tài khoản đã theo dõi, và tự thêm fanpage/tài khoản mới làm "Nguồn đề xuất".
  * Mọi link đều lấy từ kết quả tìm kiếm, không có link do AI tạo ra.
  */
+var SOCIAL_TASK = 'Tìm Facebook/TikTok (Serper)';
+
 function timMangXaHoi() {
   var lock = LockService.getScriptLock();
   // Chạy cùng giờ với chayThuThap: chờ tối đa 3 phút để không bị bỏ lượt
-  if (!lock.tryLock(180000)) { console.log('Đang có lần chạy khác quá lâu, bỏ qua.'); return; }
+  if (!lock.tryLock(180000)) { console.log('Đang có lần chạy khác quá lâu, bỏ qua.'); logSkip_(SOCIAL_TASK); return; }
   var start = Date.now();
   var stats = { sources: 0, scanned: 0, written: 0, newSources: 0, errors: 0 };
   var notes = [];
+  var logRow = 0;
+  try { logRow = logRunStart_(SOCIAL_TASK); } catch (e) { console.error(e); }
   try {
     var ctx = loadContext_();
     var jobs = nextSocialJobs_(socialJobs_(ctx));
@@ -1063,7 +1134,7 @@ function timMangXaHoi() {
   } catch (e) {
     stats.errors++; notes.push('LỖI: ' + e.message); console.error(e.stack || e);
   } finally {
-    try { logRun_('Tìm Facebook/TikTok (Serper)', stats, start, notes.join('; ').slice(0, 500)); } catch (e) { console.error(e); }
+    try { logRun_(SOCIAL_TASK, stats, start, notes.join('; ').slice(0, 500), logRow); } catch (e) { console.error(e); }
     lock.releaseLock();
   }
 }
@@ -1157,7 +1228,7 @@ function processSocial_(ctx, cands, stats, start, notes) {
 
   var accepted = [], skipped = 0;
   for (var b = 0; b < pool.length; b += CFG.GEMINI_BATCH) {
-    if (timeLeft_(start) < 40000) { notes.push('Hết giờ khi phân loại'); break; }
+    if (timeLeft_(start) < CFG.GEMINI_MIN_LEFT_MS) { notes.push('Hết giờ khi phân loại'); break; }
     var batch = pool.slice(b, b + CFG.GEMINI_BATCH);
     var ai = null;
     if (hasKey) {

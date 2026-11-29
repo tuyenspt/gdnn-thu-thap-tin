@@ -94,11 +94,39 @@ function logRows_(tabName, rows) {
   sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
 }
 
-function logRun_(task, stats, start, note) {
-  logRows_(CFG.TAB_NK_CHAY, [[
-    fmtDate_(new Date()), task, stats.sources || 0, stats.scanned || 0, stats.written || 0,
-    stats.newSources || 0, stats.errors || 0, Math.round((Date.now() - start) / 1000), note || ''
+/**
+ * Ghi một dòng "Đang chạy" ngay khi tác vụ bắt đầu, trả về số dòng để logRun_ cập nhật khi xong.
+ * Nếu Google dừng tác vụ vì quá 6 phút, dòng này vẫn còn nên nhìn Nhật ký chạy là thấy.
+ */
+function logRunStart_(task) {
+  var sheet = ss_().getSheetByName(CFG.TAB_NK_CHAY);
+  if (!sheet) return 0;
+  var row = sheet.getLastRow() + 1;
+  sheet.getRange(row, 1, 1, LOG_RUN_COLS.length).setValues([[
+    fmtDate_(new Date()), task, '', '', '', '', '', '', RUN_PENDING_NOTE
   ]]);
+  return row;
+}
+var RUN_PENDING_NOTE = 'Đang chạy... (nếu dòng này không đổi nữa thì lần chạy đã bị Google dừng vì quá 6 phút)';
+
+function logRun_(task, stats, start, note, row) {
+  var vals = [[
+    fmtDate_(new Date(start)), task, stats.sources || 0, stats.scanned || 0, stats.written || 0,
+    stats.newSources || 0, stats.errors || 0, Math.round((Date.now() - start) / 1000), note || ''
+  ]];
+  var sheet = ss_().getSheetByName(CFG.TAB_NK_CHAY);
+  if (row && sheet && String(sheet.getRange(row, 2).getValue()) === task) {
+    sheet.getRange(row, 1, 1, LOG_RUN_COLS.length).setValues(vals);
+  } else {
+    logRows_(CFG.TAB_NK_CHAY, vals);
+  }
+}
+
+/** Ghi lại lần bị bỏ qua (đang có tác vụ khác giữ khóa), để không còn lần chạy "mất tích". */
+function logSkip_(task) {
+  try {
+    logRows_(CFG.TAB_NK_CHAY, [[fmtDate_(new Date()), task, 0, 0, 0, 0, 0, 0, 'Bỏ qua: đang có tác vụ khác chạy, lần sau chạy tiếp']]);
+  } catch (e) { console.error(e); }
 }
 
 function logSource_(buf, key, name, event, oldS, newS, score, reason) {

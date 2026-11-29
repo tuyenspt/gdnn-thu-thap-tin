@@ -2,7 +2,7 @@
    địa chỉ API và mã truy cập do người dùng nhập, lưu trên máy (localStorage). */
 'use strict';
 
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 // Địa chỉ Ứng dụng web Apps Script gắn sẵn: mở app là đọc được tin, không phải cài đặt gì.
 const DEFAULT_API = 'https://script.google.com/macros/s/AKfycbwBO_Wc70UMrZoBrjsoOai7JhdG-fZmZuoMh29jM0YRWuEFLOEOcYdJFrtsEo2cXsM/exec';
 const LS = {

@@ -247,7 +247,7 @@ a.kpi:active { transform: scale(.98); }
 @media (max-width: 380px) { .tabbar span { font-size: .66rem; } }
 
 /* ---------- Trang chủ kiểu trang báo ---------- */
-:root { --serif: "Noto Serif", "Source Serif Pro", Georgia, "Times New Roman", serif; }
+:root { --serif: "Noto Serif", "Times New Roman", "Noto Serif Vietnamese", serif; } /* không dùng Georgia: thiếu chữ tiếng Việt có dấu chồng */
 .masthead { text-align: center; border-bottom: 3px double var(--text); padding: 4px 0 10px; margin-bottom: 10px; }
 .mast-date { margin: 0; font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .mast-title { font-family: var(--serif); font-size: 2.3rem; line-height: 1.05; margin: 4px 0 2px; font-weight: 800; letter-spacing: -.01em; }

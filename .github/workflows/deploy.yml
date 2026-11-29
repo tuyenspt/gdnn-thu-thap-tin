@@ -1,0 +1,24 @@
+# Tự đẩy mã lên Apps Script mỗi khi có thay đổi trên nhánh main.
+# Cần 2 secret trong Settings > Secrets and variables > Actions:
+#   CLASPRC_JSON : nội dung file ~/.clasprc.json sau khi chạy "clasp login" trên máy
+#   SCRIPT_ID    : Script ID của dự án Apps Script gắn với Google Sheet
+name: Deploy Apps Script
+on:
+  push:
+    branches: [main]
+    paths: ['src/**']
+  workflow_dispatch:
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install -g @google/clasp@2.4.2
+      - name: Ghi thông tin đăng nhập clasp
+        run: |
+          echo '${{ secrets.CLASPRC_JSON }}' > ~/.clasprc.json
+          echo '{"scriptId":"${{ secrets.SCRIPT_ID }}","rootDir":"src"}' > .clasp.json
+      - run: clasp push --force

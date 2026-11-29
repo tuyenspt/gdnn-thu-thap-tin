@@ -1,0 +1,1368 @@
+
+// ===== Config.gs =====
+/**
+ * Cấu hình chung. Sửa ở đây khi cần đổi từ khóa, ngưỡng, lịch chạy.
+ * KHÔNG ghi API key vào file này. API key nằm trong Script Properties (GEMINI_API_KEY).
+ */
+var CFG = {
+  TZ: 'Asia/Ho_Chi_Minh',
+
+  // Tên các tab trong Google Sheet
+  TAB_TIN: 'Tin tức',
+  TAB_NGUON: 'Nguồn tin',
+  TAB_DANHMUC: 'Danh mục',
+  TAB_NK_NGUON: 'Nhật ký nguồn',
+  TAB_NK_CHAY: 'Nhật ký chạy',
+
+  // Giới hạn thời gian một lần chạy (Apps Script dừng ở 6 phút)
+  TIME_BUDGET_MS: 4.5 * 60 * 1000,
+
+  // Chỉ lấy tin đăng trong N ngày gần đây
+  MAX_AGE_DAYS: 3,
+
+  // Gemini
+  GEMINI_MODEL_DEFAULT: 'gemini-2.5-flash',
+  GEMINI_BATCH: 15,              // số tin mỗi lần gọi phân loại
+  GEMINI_MAX_ITEMS_PER_RUN: 60,  // trần số tin gửi Gemini mỗi lần chạy
+  MIN_AI_RELEVANCE: 0.5,         // dưới ngưỡng này thì bỏ tin
+
+  // Tự thêm nguồn
+  MAX_NEW_SOURCES_PER_DAY: 20,
+
+  // Ngưỡng tự duyệt nguồn (theo báo cáo thiết kế)
+  THRESHOLD: {
+    TRIAL: 50,         // Nguồn đề xuất -> Thử nghiệm (sau TRIAL_DAYS ngày)
+    TRIAL_DAYS: 7,
+    OFFICIAL: 60,      // Thử nghiệm -> Đang theo dõi (sau OFFICIAL_DAYS ngày kể từ khi thêm)
+    OFFICIAL_DAYS: 14,
+    DOWNGRADE: 40,     // < 40 -> Hạ cấp
+    PAUSE: 25,         // < 25 -> Tạm dừng
+    RECOVER: 55,       // Hạ cấp quay lại Đang theo dõi khi >= 55
+    PROPOSAL_EXPIRE_DAYS: 30 // Nguồn đề xuất quá 30 ngày chưa đạt -> Tạm dừng
+  },
+  DOWNGRADED_FETCH_HOURS: 6, // nguồn Hạ cấp chỉ lấy 6 giờ/lần
+
+  STATUS: {
+    PROPOSED: 'Nguồn đề xuất',
+    TRIAL: 'Thử nghiệm',
+    ACTIVE: 'Đang theo dõi',
+    DOWNGRADED: 'Hạ cấp',
+    PAUSED: 'Tạm dừng',
+    VERIFY: 'Cần xác minh',
+    BLOCKED: 'Chặn'
+  },
+
+  // Từ khóa chủ đề (đã bỏ dấu khi so khớp, xem Util.normalize_)
+  TOPIC_KEYWORDS: {
+    'Giáo dục nghề nghiệp': ['giao duc nghe nghiep', 'gdnn', 'dao tao nghe', 'hoc nghe', 'day nghe',
+      'truong nghe', 'cao dang nghe', 'ky nang nghe', 'trung tam gdnn', 'co so giao duc nghe nghiep'],
+    'Giáo dục thường xuyên': ['giao duc thuong xuyen', 'gdtx', 'trung tam gdnn-gdtx', 'bo tuc van hoa',
+      'trung tam giao duc thuong xuyen'],
+    'Trung cấp': ['trung cap', 'truong trung cap'],
+    'Hệ 9+ / trung học nghề': ['he 9+', '9+', 'trung hoc nghe', 'tot nghiep thcs hoc nghe', 'phan luong'],
+    'Liên kết đào tạo với doanh nghiệp': ['lien ket dao tao', 'dao tao gan voi doanh nghiep', 'dat hang dao tao',
+      'doanh nghiep tham gia dao tao', 'dao tao theo don dat hang']
+  },
+
+  TYPE_KEYWORDS: {
+    'Dự thảo lấy ý kiến': ['du thao', 'lay y kien'],
+    'Sửa đổi, bãi bỏ, hết hiệu lực': ['sua doi', 'bai bo', 'het hieu luc', 'thay the'],
+    'VBQPPL mới ban hành': ['nghi dinh', 'thong tu', 'luat ', 'nghi quyet', 'ban hanh', 'co hieu luc'],
+    'Hướng dẫn, công văn chỉ đạo': ['cong van', 'huong dan', 'chi dao', 'chi thi'],
+    'Xử lý, kết luận thanh tra': ['ket luan thanh tra', 'xu phat', 'dinh chi', 'thu hoi giay phep', 'khoi to', 'xu ly ky luat'],
+    'Vi phạm được phản ánh': ['vi pham', 'sai pham', 'lua dao', 'bang gia', 'khong phep', 'tu y', 'phan anh',
+      'buc xuc', 'tuyen sinh trai phep', 'hoc chui', 'truong ao', 'bang ao']
+  },
+
+  // Truy vấn Google News để bắt tin và phát hiện nguồn mới
+  GNEWS_QUERIES: [
+    '"giáo dục nghề nghiệp"',
+    '"giáo dục thường xuyên"',
+    '"trung học nghề" OR "hệ 9+"',
+    '"trường trung cấp" OR "trường cao đẳng" học nghề',
+    '"liên kết đào tạo" doanh nghiệp nghề',
+    '"giáo dục nghề nghiệp" (nghị định OR thông tư OR dự thảo)',
+    '(trường nghề OR trung cấp OR "trung tâm GDNN") (vi phạm OR sai phạm OR xử phạt OR lừa đảo)',
+    '"trung tâm giáo dục nghề nghiệp"'
+  ],
+  GNEWS_WINDOW: 'when:2d',
+
+  // Truy vấn Gemini tìm Facebook/TikTok công khai
+  SOCIAL_TOPICS: [
+    'giáo dục nghề nghiệp, trường nghề, học nghề',
+    'giáo dục thường xuyên, trung tâm GDNN-GDTX',
+    'trường trung cấp, tuyển sinh trung cấp',
+    'hệ 9+, trung học nghề, học sinh tốt nghiệp THCS đi học nghề',
+    'liên kết đào tạo giữa trường nghề và doanh nghiệp',
+    'phản ánh vi phạm, lừa đảo tuyển sinh, bằng cấp tại trường nghề, trung cấp'
+  ],
+
+  // Chống nguồn rác
+  SPAM_PATTERNS: ['casino', 'ca cuoc', 'nha cai', 'bet', 'slot', 'xo so', 'lo de', 'sex', 'cho vay', 'vay nhanh',
+    'tai xiu', 'game bai', 'no hu', 'lam bang', 'ban bang'],
+  SPAM_TLDS: ['.xyz', '.top', '.click', '.icu', '.bet', '.casino', '.loan', '.win'],
+  // Các trang tổng hợp lại tin, không thêm làm nguồn mới
+  AGGREGATOR_DOMAINS: ['news.google.com', 'baomoi.com', 'msn.com', 'yahoo.com', 'zalo.me', 'bing.com'],
+
+  // Gợi ý đường dẫn RSS cho các báo lớn (được kiểm tra trước khi dùng)
+  RSS_HINTS: {
+    'vnexpress.net': ['https://vnexpress.net/rss/giao-duc.rss'],
+    'dantri.com.vn': ['https://dantri.com.vn/rss/giao-duc.rss'],
+    'tuoitre.vn': ['https://tuoitre.vn/rss/giao-duc.rss'],
+    'thanhnien.vn': ['https://thanhnien.vn/rss/giao-duc.rss'],
+    'vietnamnet.vn': ['https://vietnamnet.vn/rss/giao-duc.rss'],
+    'laodong.vn': ['https://laodong.vn/rss/giao-duc.rss'],
+    'nld.com.vn': ['https://nld.com.vn/rss/giao-duc-khoa-hoc.rss'],
+    'tienphong.vn': ['https://tienphong.vn/rss/giao-duc-71.rss'],
+    'giaoducthoidai.vn': ['https://giaoducthoidai.vn/rss/home.rss'],
+    'baochinhphu.vn': ['https://baochinhphu.vn/rss/home.rss'],
+    'vtv.vn': ['https://vtv.vn/giao-duc.rss'],
+    'nhandan.vn': ['https://nhandan.vn/rss/giaoduc.rss']
+  },
+  RSS_COMMON_PATHS: ['/rss', '/rss.xml', '/feed', '/rss/giao-duc.rss', '/rss/home.rss'],
+
+  // Trạng thái kiểm duyệt gán cho tin tự động
+  REVIEW_NEWS: 'Chờ duyệt',
+  REVIEW_SOCIAL: 'Chưa kiểm chứng'
+};
+
+/** Cột cần có ở tab Nguồn tin (thêm vào cuối nếu chưa có). */
+var SOURCE_EXTRA_COLS = [
+  'Khóa nguồn', 'Nguồn phát hiện', 'Ngày thêm', 'Điểm tổng', 'Tin cậy (30)', 'Liên quan (25)',
+  'Được duyệt (20)', 'Độ sớm (15)', 'Hoạt động (10)', 'Số tin quét', 'Số tin liên quan', 'Tin 30 ngày',
+  'Lần lấy cuối', 'Lỗi liên tiếp', 'RSS đã xác minh', 'Ngày đổi trạng thái', 'Lý do trạng thái', 'Khóa trạng thái'
+];
+
+/** Cột cần có ở tab Tin tức (thêm vào cuối nếu chưa có). */
+var NEWS_EXTRA_COLS = ['Khóa nguồn', 'Kênh thu thập', 'Điểm liên quan'];
+
+var LOG_SOURCE_COLS = ['Thời gian', 'Khóa nguồn', 'Tên nguồn', 'Sự kiện', 'Trạng thái cũ', 'Trạng thái mới', 'Điểm', 'Lý do'];
+var LOG_RUN_COLS = ['Thời gian', 'Tác vụ', 'Số nguồn đã quét', 'Tin quét', 'Tin mới ghi', 'Nguồn mới', 'Lỗi', 'Thời lượng (giây)', 'Ghi chú'];
+
+// ===== Util.gs =====
+/** Tiện ích dùng chung. */
+
+/** Bỏ dấu tiếng Việt, chữ thường, chỉ giữ chữ, số và dấu +. */
+function normalize_(s) {
+  if (s === null || s === undefined) return '';
+  return String(s)
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd').replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9+]+/g, ' ')
+    .trim();
+}
+
+/** Số từ khóa khớp nguyên cụm (có ranh giới từ). Trả về danh sách từ khóa khớp. */
+function matchKeywords_(normText, keywords) {
+  var padded = ' ' + normText + ' ';
+  var hits = [];
+  for (var i = 0; i < keywords.length; i++) {
+    var k = normalize_(keywords[i]);
+    if (k && padded.indexOf(' ' + k + ' ') !== -1) hits.push(keywords[i]);
+  }
+  return hits;
+}
+
+/** Chấm sơ bộ theo từ khóa: trả về {score, topics[], types[]}. score = 0 nghĩa là không liên quan. */
+function keywordScore_(text) {
+  var n = normalize_(text);
+  var topics = [], types = [], score = 0;
+  Object.keys(CFG.TOPIC_KEYWORDS).forEach(function (t) {
+    var h = matchKeywords_(n, CFG.TOPIC_KEYWORDS[t]);
+    if (h.length) { topics.push(t); score += 2 * h.length; }
+  });
+  if (!topics.length) return { score: 0, topics: [], types: [] };
+  Object.keys(CFG.TYPE_KEYWORDS).forEach(function (t) {
+    var h = matchKeywords_(n, CFG.TYPE_KEYWORDS[t]);
+    if (h.length) { types.push(t); score += h.length; }
+  });
+  return { score: score, topics: topics, types: types };
+}
+
+/** Lấy tên miền (bỏ www., m.) từ URL. */
+function domainOf_(url) {
+  if (!url) return '';
+  var m = String(url).trim().match(/^[a-z]+:\/\/([^\/?#:]+)/i);
+  if (!m) return '';
+  return m[1].toLowerCase().replace(/^(www|m|amp)\./, '');
+}
+
+/** Khóa định danh nguồn: tên miền với web; với mạng xã hội là nền tảng + tên tài khoản. */
+function sourceKeyOf_(url) {
+  var d = domainOf_(url);
+  if (!d) return '';
+  var path = String(url).replace(/^[a-z]+:\/\/[^\/]+/i, '').split(/[?#]/)[0];
+  if (/(^|\.)facebook\.com$/.test(d)) {
+    var seg = path.split('/').filter(String);
+    var generic = ['share', 'watch', 'reel', 'reels', 'permalink.php', 'story.php', 'photo', 'photo.php', 'video.php',
+      'events', 'hashtag', 'search', 'login', 'sharer', 'sharer.php', 'l.php'];
+    if (!seg.length || generic.indexOf(seg[0].toLowerCase()) !== -1) return 'facebook.com';
+    if (seg[0] === 'profile.php') {
+      var id = String(url).match(/[?&]id=(\d+)/);
+      return 'facebook.com/' + (id ? id[1] : 'profile');
+    }
+    if (seg[0] === 'groups' || seg[0] === 'pages') return 'facebook.com/' + seg.slice(0, 2).join('/').toLowerCase();
+    return 'facebook.com/' + seg[0].toLowerCase();
+  }
+  if (/(^|\.)tiktok\.com$/.test(d)) {
+    var h = path.match(/\/(@[^\/]+)/);
+    return h ? 'tiktok.com/' + h[1].toLowerCase() : 'tiktok.com';
+  }
+  if (/(^|\.)youtube\.com$/.test(d)) {
+    var y = path.match(/\/(@[^\/]+|channel\/[^\/]+)/);
+    return y ? 'youtube.com/' + y[1].toLowerCase() : 'youtube.com';
+  }
+  return d;
+}
+
+function isSocialKey_(key) {
+  return /^(facebook\.com|tiktok\.com|youtube\.com)/.test(key || '');
+}
+
+/** Kiểm tra nguồn rác theo tên miền và tên. */
+function isSpam_(domain, name) {
+  var d = (domain || '').toLowerCase();
+  for (var i = 0; i < CFG.SPAM_TLDS.length; i++) {
+    if (d.slice(-CFG.SPAM_TLDS[i].length) === CFG.SPAM_TLDS[i]) return true;
+  }
+  var txt = normalize_(d.replace(/[.\-]/g, ' ') + ' ' + (name || ''));
+  return matchKeywords_(txt, CFG.SPAM_PATTERNS).length > 0;
+}
+
+function isAggregator_(domain) {
+  return CFG.AGGREGATOR_DOMAINS.some(function (a) {
+    return domain === a || domain.slice(-(a.length + 1)) === '.' + a;
+  });
+}
+
+/** Khóa so trùng tiêu đề. */
+function titleKey_(title) {
+  // Google News thêm " - Tên báo" ở cuối tiêu đề
+  return normalize_(String(title || '').replace(/\s+-\s+[^-]{2,60}$/, '')).slice(0, 120);
+}
+
+/** Chuẩn hóa link để so trùng. */
+function linkKey_(url) {
+  if (!url) return '';
+  return String(url).trim().replace(/^https?:\/\//i, '').replace(/^(www|m)\./i, '')
+    .replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase();
+}
+
+function fmtDate_(d) {
+  if (!d || isNaN(d.getTime())) return '';
+  return Utilities.formatDate(d, CFG.TZ, 'yyyy-MM-dd HH:mm');
+}
+
+function parseDate_(v) {
+  if (v instanceof Date) return v;
+  if (!v) return null;
+  var s = String(v).trim();
+  // yyyy-MM-dd HH:mm (định dạng ta tự ghi)
+  var m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
+  // dd/MM/yyyy
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0));
+  var d = new Date(s);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function daysBetween_(a, b) {
+  return (b.getTime() - a.getTime()) / 86400000;
+}
+
+function props_() { return PropertiesService.getScriptProperties(); }
+
+function getProp_(k, def) {
+  var v = props_().getProperty(k);
+  return v === null || v === '' ? def : v;
+}
+
+/** Đếm theo ngày (dùng cho trần nguồn mới/ngày). */
+function dailyCounter_(name, add) {
+  var key = 'CNT_' + name + '_' + Utilities.formatDate(new Date(), CFG.TZ, 'yyyyMMdd');
+  var cur = Number(props_().getProperty(key) || 0);
+  if (add) { cur += add; props_().setProperty(key, String(cur)); }
+  return cur;
+}
+
+/** Bỏ thẻ HTML và giải mã thực thể cơ bản. */
+function stripHtml_(s) {
+  return decodeEntities_(String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, ' '))
+    .replace(/\s+/g, ' ').trim();
+}
+
+function decodeEntities_(s) {
+  return String(s || '')
+    .replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(+n); })
+    .replace(/&#x([0-9a-f]+);/gi, function (_, n) { return String.fromCharCode(parseInt(n, 16)); })
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+}
+
+function timeLeft_(start) {
+  return CFG.TIME_BUDGET_MS - (Date.now() - start);
+}
+
+// ===== SheetStore.gs =====
+/** Đọc/ghi các tab theo tên cột, không phụ thuộc vị trí cột. */
+
+function ss_() {
+  var id = getProp_('SPREADSHEET_ID', '');
+  return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActive();
+}
+
+/** Tìm dòng tiêu đề: dòng đầu tiên (trong 5 dòng đầu) chứa một trong các tên cột mốc. */
+function findHeaderRow_(sheet, markers) {
+  var n = Math.min(5, Math.max(1, sheet.getLastRow()));
+  var w = Math.max(1, sheet.getLastColumn());
+  var vals = sheet.getRange(1, 1, n, w).getValues();
+  for (var r = 0; r < vals.length; r++) {
+    for (var c = 0; c < vals[r].length; c++) {
+      if (markers.indexOf(String(vals[r][c]).trim()) !== -1) return r + 1;
+    }
+  }
+  return 1;
+}
+
+var HEADER_MARKERS = {
+  'Tin tức': ['Mã tin', 'Tiêu đề'],
+  'Nguồn tin': ['Tên nguồn', 'STT'],
+  'Nhật ký nguồn': ['Khóa nguồn'],
+  'Nhật ký chạy': ['Tác vụ']
+};
+
+/** Mở một bảng: trả về đối tượng có headers, rows (mảng giá trị), và hàm tiện ích. */
+function openTable_(tabName) {
+  var sheet = ss_().getSheetByName(tabName);
+  if (!sheet) throw new Error('Không thấy tab "' + tabName + '". Hãy chạy caiDat() trước.');
+  var hr = findHeaderRow_(sheet, HEADER_MARKERS[tabName] || []);
+  var lastCol = Math.max(1, sheet.getLastColumn());
+  var headers = sheet.getRange(hr, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); });
+  var lastRow = sheet.getLastRow();
+  var rows = lastRow > hr ? sheet.getRange(hr + 1, 1, lastRow - hr, lastCol).getValues() : [];
+  var t = {
+    sheet: sheet, headerRow: hr, headers: headers, rows: rows,
+    col: function (name) { return headers.indexOf(name); }, // 0-based, -1 nếu không có
+    get: function (row, name) { var i = headers.indexOf(name); return i < 0 ? '' : row[i]; },
+    set: function (row, name, v) { var i = headers.indexOf(name); if (i >= 0) row[i] = v; },
+    blank: function () { return headers.map(function () { return ''; }); }
+  };
+  return t;
+}
+
+/** Thêm các cột còn thiếu vào cuối dòng tiêu đề. Trả về số cột đã thêm. */
+function ensureColumns_(tabName, names) {
+  var sheet = ss_().getSheetByName(tabName);
+  var hr = findHeaderRow_(sheet, HEADER_MARKERS[tabName] || []);
+  var lastCol = Math.max(1, sheet.getLastColumn());
+  var headers = sheet.getRange(hr, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); });
+  var missing = names.filter(function (n) { return headers.indexOf(n) === -1; });
+  if (!missing.length) return 0;
+  // Bỏ qua các cột trống ở cuối
+  var used = headers.length;
+  while (used > 0 && headers[used - 1] === '') used--;
+  if (sheet.getMaxColumns() < used + missing.length) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), used + missing.length - sheet.getMaxColumns());
+  }
+  sheet.getRange(hr, used + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
+  return missing.length;
+}
+
+/** Ghi thêm các dòng (mảng object {tên cột: giá trị}) vào cuối bảng. */
+function appendObjects_(t, objs) {
+  if (!objs.length) return;
+  var data = objs.map(function (o) {
+    var row = t.blank();
+    Object.keys(o).forEach(function (k) { t.set(row, k, o[k]); });
+    return row;
+  });
+  var start = Math.max(t.sheet.getLastRow(), t.headerRow) + 1;
+  t.sheet.getRange(start, 1, data.length, t.headers.length).setValues(data);
+  Array.prototype.push.apply(t.rows, data);
+}
+
+/** Ghi lại một số cột của toàn bộ bảng (chỉ các cột được nêu, để không đè lên cột người dùng đang sửa). */
+function writeColumns_(t, names) {
+  if (!t.rows.length) return;
+  names.forEach(function (name) {
+    var c = t.col(name);
+    if (c < 0) return;
+    var vals = t.rows.map(function (r) { return [r[c]]; });
+    t.sheet.getRange(t.headerRow + 1, c + 1, vals.length, 1).setValues(vals);
+  });
+}
+
+/** Ghi nhật ký. */
+function logRows_(tabName, rows) {
+  if (!rows.length) return;
+  var sheet = ss_().getSheetByName(tabName);
+  if (!sheet) return;
+  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+}
+
+function logRun_(task, stats, start, note) {
+  logRows_(CFG.TAB_NK_CHAY, [[
+    fmtDate_(new Date()), task, stats.sources || 0, stats.scanned || 0, stats.written || 0,
+    stats.newSources || 0, stats.errors || 0, Math.round((Date.now() - start) / 1000), note || ''
+  ]]);
+}
+
+function logSource_(buf, key, name, event, oldS, newS, score, reason) {
+  buf.push([fmtDate_(new Date()), key, name, event, oldS || '', newS || '', score === undefined ? '' : score, reason || '']);
+}
+
+// ===== Feeds.gs =====
+/** Lấy và đọc RSS/Atom. Dùng biểu thức chính quy vì nhiều RSS báo Việt không đúng chuẩn XML. */
+
+var FETCH_OPTS = {
+  muteHttpExceptions: true,
+  followRedirects: true,
+  validateHttpsCertificates: true,
+  headers: { 'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8' }
+};
+
+function tag_(block, name) {
+  var re = new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + name + '>', 'i');
+  var m = block.match(re);
+  return m ? stripHtml_(m[1]) : '';
+}
+
+function attr_(block, tagName, attrName) {
+  var re = new RegExp('<' + tagName + '\\b[^>]*\\b' + attrName + '\\s*=\\s*["\']([^"\']+)["\']', 'i');
+  var m = block.match(re);
+  return m ? decodeEntities_(m[1]) : '';
+}
+
+/**
+ * Đọc nội dung RSS/Atom, trả về mảng {title, link, date, summary, sourceName, sourceUrl}.
+ * sourceName/sourceUrl có ở RSS của Google News (thẻ <source>).
+ */
+function parseFeed_(xml) {
+  var out = [];
+  if (!xml) return out;
+  var blocks = xml.match(/<item\b[\s\S]*?<\/item>/gi);
+  var atom = false;
+  if (!blocks) { blocks = xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || []; atom = true; }
+  blocks.forEach(function (b) {
+    var link = atom ? (attr_(b, 'link', 'href') || tag_(b, 'link')) : (tag_(b, 'link') || tag_(b, 'guid'));
+    var dateStr = tag_(b, 'pubDate') || tag_(b, 'published') || tag_(b, 'updated') || tag_(b, 'dc:date');
+    var d = dateStr ? new Date(dateStr) : null;
+    var item = {
+      title: tag_(b, 'title'),
+      link: (link || '').trim(),
+      date: d && !isNaN(d.getTime()) ? d : null,
+      summary: (tag_(b, 'description') || tag_(b, 'summary') || tag_(b, 'content')).slice(0, 600),
+      sourceName: tag_(b, 'source'),
+      sourceUrl: attr_(b, 'source', 'url')
+    };
+    if (item.title && /^https?:\/\//i.test(item.link)) out.push(item);
+  });
+  return out;
+}
+
+function gnewsUrl_(query) {
+  return 'https://news.google.com/rss/search?q=' + encodeURIComponent(query + ' ' + CFG.GNEWS_WINDOW) +
+    '&hl=vi&gl=VN&ceid=VN:vi';
+}
+
+/** Tải nhiều URL song song, trả về mảng {ok, code, text, error}. */
+function fetchMany_(urls) {
+  if (!urls.length) return [];
+  var reqs = urls.map(function (u) {
+    var o = JSON.parse(JSON.stringify(FETCH_OPTS)); o.url = u; return o;
+  });
+  var res;
+  try {
+    res = UrlFetchApp.fetchAll(reqs);
+  } catch (e) {
+    // Một URL lỗi DNS làm hỏng cả lô: thử từng URL
+    res = urls.map(function (u) {
+      try { return UrlFetchApp.fetch(u, FETCH_OPTS); } catch (err) { return { error: String(err) }; }
+    });
+  }
+  return res.map(function (r) {
+    if (!r || r.error) return { ok: false, code: 0, text: '', error: r ? r.error : 'không có phản hồi' };
+    var code = r.getResponseCode();
+    var text = '';
+    try { text = r.getContentText('UTF-8'); } catch (e) { text = r.getContentText(); }
+    return { ok: code >= 200 && code < 300, code: code, text: text, error: code >= 300 ? 'HTTP ' + code : '' };
+  });
+}
+
+/**
+ * Tìm RSS cho một trang: thử gợi ý có sẵn, thẻ <link rel="alternate"> trên trang chủ, rồi các đường dẫn thường gặp.
+ * Trả về URL RSS hợp lệ đầu tiên (đọc được ít nhất 1 tin), hoặc ''.
+ */
+function discoverFeed_(homeUrl) {
+  var d = domainOf_(homeUrl);
+  if (!d) return '';
+  var base = 'https://' + String(homeUrl).replace(/^https?:\/\//i, '').split('/')[0];
+  var cands = (CFG.RSS_HINTS[d] || []).slice();
+
+  var home = fetchMany_([base])[0];
+  if (home.ok) {
+    var links = home.text.match(/<link\b[^>]*type=["']application\/(rss|atom)\+xml["'][^>]*>/gi) || [];
+    links.forEach(function (l) {
+      var m = l.match(/href=["']([^"']+)["']/i);
+      if (m) cands.push(m[1].indexOf('http') === 0 ? m[1] : base + (m[1].charAt(0) === '/' ? '' : '/') + m[1]);
+    });
+  }
+  CFG.RSS_COMMON_PATHS.forEach(function (p) { cands.push(base + p); });
+  cands = cands.filter(function (u, i) { return cands.indexOf(u) === i; }).slice(0, 8);
+
+  var res = fetchMany_(cands);
+  for (var i = 0; i < res.length; i++) {
+    if (res[i].ok && parseFeed_(res[i].text).length > 0) return cands[i];
+  }
+  return '';
+}
+
+// ===== Gemini.gs =====
+/** Gọi Gemini API: phân loại, tóm tắt tin và tìm bài/tài khoản Facebook, TikTok công khai qua Google Search. */
+
+function geminiKey_() {
+  var k = getProp_('GEMINI_API_KEY', '');
+  if (!k) throw new Error('Chưa có GEMINI_API_KEY trong Script Properties (Cài đặt dự án > Thuộc tính tập lệnh).');
+  return k;
+}
+
+function geminiCall_(body) {
+  var model = getProp_('GEMINI_MODEL', CFG.GEMINI_MODEL_DEFAULT);
+  var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+  var opts = {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-goog-api-key': geminiKey_() },
+    payload: JSON.stringify(body)
+  };
+  for (var attempt = 0; attempt < 3; attempt++) {
+    var r = UrlFetchApp.fetch(url, opts);
+    var code = r.getResponseCode();
+    if (code === 200) return JSON.parse(r.getContentText());
+    if (code === 429 || code >= 500) { Utilities.sleep(4000 * (attempt + 1)); continue; }
+    throw new Error('Gemini lỗi HTTP ' + code + ': ' + r.getContentText().slice(0, 300));
+  }
+  throw new Error('Gemini quá tải (429/5xx) sau 3 lần thử');
+}
+
+function geminiText_(resp) {
+  try {
+    return resp.candidates[0].content.parts.map(function (p) { return p.text || ''; }).join('');
+  } catch (e) { return ''; }
+}
+
+/** Lấy JSON trong câu trả lời (bỏ ```json ... ``` nếu có). */
+function extractJson_(text) {
+  if (!text) return null;
+  var t = text.replace(/```json|```/gi, '').trim();
+  try { return JSON.parse(t); } catch (e) { /* thử cắt */ }
+  var s = Math.min.apply(null, [t.indexOf('{'), t.indexOf('[')].filter(function (x) { return x >= 0; }).concat([Infinity]));
+  var e2 = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'));
+  if (s === Infinity || e2 <= s) return null;
+  try { return JSON.parse(t.slice(s, e2 + 1)); } catch (e) { return null; }
+}
+
+function listTopics_() { return Object.keys(CFG.TOPIC_KEYWORDS); } // hàm, để không phụ thuộc thứ tự nạp file
+var LIST_TYPES = ['VBQPPL mới ban hành', 'Dự thảo lấy ý kiến', 'Sửa đổi, bãi bỏ, hết hiệu lực',
+  'Hướng dẫn, công văn chỉ đạo', 'Vi phạm được phản ánh', 'Xử lý, kết luận thanh tra', 'Tin chung, sự kiện'];
+var LIST_LEVELS = ['Cao', 'Trung bình', 'Thấp'];
+
+/**
+ * Phân loại và tóm tắt một lô tin. items: [{title, summary, sourceName}].
+ * Trả về mảng cùng độ dài: {lien_quan, chu_de, loai_tin, muc_do, dia_phuong, co_so, so_hieu, ngay_hieu_luc, tom_tat} hoặc null.
+ */
+function geminiClassify_(items) {
+  var lines = items.map(function (it, i) {
+    return i + '. [' + (it.sourceName || '') + '] ' + it.title + ' | ' + (it.summary || '').slice(0, 400);
+  }).join('\n');
+  var prompt =
+    'Bạn là chuyên viên theo dõi tin về giáo dục nghề nghiệp (GDNN), giáo dục thường xuyên (GDTX), trường trung cấp, ' +
+    'hệ 9+ / trung học nghề và liên kết đào tạo với doanh nghiệp tại Việt Nam. Trọng tâm: thay đổi văn bản quy phạm pháp luật ' +
+    'và vi phạm được phản ánh.\n' +
+    'Với mỗi tin dưới đây, đánh giá và trả về JSON theo lược đồ. Quy tắc:\n' +
+    '- lien_quan: 0 đến 1, mức liên quan tới các chủ đề trên (tin đại học, phổ thông thuần túy thì thấp).\n' +
+    '- chu_de: một trong ' + JSON.stringify(listTopics_()) + '.\n' +
+    '- loai_tin: một trong ' + JSON.stringify(LIST_TYPES) + '.\n' +
+    '- muc_do: Cao nếu là VBQPPL mới/sửa đổi hoặc vi phạm nghiêm trọng; Trung bình; Thấp.\n' +
+    '- dia_phuong: tỉnh/thành được nêu, hoặc "Toàn quốc".\n' +
+    '- co_so: tên trường/trung tâm/doanh nghiệp được nêu tên, nếu có.\n' +
+    '- so_hieu: số hiệu văn bản (ví dụ 124/2025/QH15), nếu có. ngay_hieu_luc: dd/MM/yyyy nếu có.\n' +
+    '- tom_tat: 1 đến 2 câu tiếng Việt, chỉ dựa trên nội dung đã cho, không suy đoán.\n\nDanh sách tin:\n' + lines;
+
+  var schema = {
+    type: 'ARRAY',
+    items: {
+      type: 'OBJECT',
+      properties: {
+        i: { type: 'INTEGER' }, lien_quan: { type: 'NUMBER' }, chu_de: { type: 'STRING' }, loai_tin: { type: 'STRING' },
+        muc_do: { type: 'STRING' }, dia_phuong: { type: 'STRING' }, co_so: { type: 'STRING' }, so_hieu: { type: 'STRING' },
+        ngay_hieu_luc: { type: 'STRING' }, tom_tat: { type: 'STRING' }
+      },
+      required: ['i', 'lien_quan', 'chu_de', 'loai_tin', 'muc_do', 'tom_tat']
+    }
+  };
+  var resp = geminiCall_({
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema }
+  });
+  var arr = extractJson_(geminiText_(resp)) || [];
+  var out = items.map(function () { return null; });
+  arr.forEach(function (o) { if (o && o.i >= 0 && o.i < out.length) out[o.i] = o; });
+  return out;
+}
+
+/** Lấy URL thật từ đường dẫn chuyển hướng của Google Search grounding. */
+function resolveRedirect_(uri) {
+  try {
+    var r = UrlFetchApp.fetch(uri, { followRedirects: false, muteHttpExceptions: true });
+    var h = r.getHeaders();
+    return h.Location || h.location || uri;
+  } catch (e) { return uri; }
+}
+
+/**
+ * Nhờ Gemini (có Google Search) tìm bài đăng/video và tài khoản Facebook, TikTok công khai về một chủ đề.
+ * Trả về {posts:[...], accounts:[...], groundedUrls:[...]}.
+ */
+function geminiFindSocial_(topic) {
+  var prompt =
+    'Dùng Google Search, tìm các bài đăng và video CÔNG KHAI trên Facebook và TikTok tại Việt Nam trong 7 ngày gần đây về: ' + topic +
+    '. Ưu tiên: thay đổi chính sách, văn bản pháp luật; phản ánh vi phạm, lừa đảo tuyển sinh, bằng cấp; tin từ cơ quan quản lý, trường, báo chí. ' +
+    'Đồng thời liệt kê fanpage/tài khoản công khai đăng thường xuyên về chủ đề này (cơ quan nhà nước, trường, báo, người làm nội dung giáo dục). ' +
+    'KHÔNG đưa nhóm kín, tài khoản cá nhân riêng tư. Chỉ đưa URL bạn thực sự thấy trong kết quả tìm kiếm, không tự tạo URL. ' +
+    'Chỉ trả về JSON, không giải thích, theo mẫu:\n' +
+    '{"posts":[{"url":"","nen_tang":"Facebook|TikTok","tai_khoan":"","tai_khoan_url":"","tieu_de":"","ngay_dang":"dd/MM/yyyy","tom_tat":"",' +
+    '"chu_de":"","loai_tin":"","dia_phuong":"","co_so":""}],' +
+    '"accounts":[{"ten":"","url":"","nen_tang":"Facebook|TikTok","loai":"Cơ quan nhà nước|Trường|Báo chí|Cá nhân sáng tạo nội dung|Khác","ly_do":""}]}\n' +
+    'chu_de chọn trong ' + JSON.stringify(listTopics_()) + '; loai_tin chọn trong ' + JSON.stringify(LIST_TYPES) + '.';
+
+  var resp = geminiCall_({
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    tools: [{ google_search: {} }],
+    generationConfig: { temperature: 0.2 }
+  });
+  var data = extractJson_(geminiText_(resp)) || {};
+  var grounded = [];
+  try {
+    (resp.candidates[0].groundingMetadata.groundingChunks || []).forEach(function (c) {
+      if (c.web && c.web.uri) grounded.push(resolveRedirect_(c.web.uri));
+    });
+  } catch (e) { /* không có grounding */ }
+  return { posts: data.posts || [], accounts: data.accounts || [], groundedUrls: grounded };
+}
+
+// ===== Collector.gs =====
+/**
+ * Tác vụ chạy mỗi giờ: lấy tin từ các nguồn đang theo dõi, quét Google News, lọc, phân loại bằng Gemini,
+ * ghi vào tab Tin tức và tự thêm nguồn mới vào tab Nguồn tin.
+ */
+function chayThuThap() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) { console.log('Đang có lần chạy khác, bỏ qua.'); return; }
+  var start = Date.now();
+  var stats = { sources: 0, scanned: 0, written: 0, newSources: 0, errors: 0 };
+  var notes = [];
+  try {
+    var ctx = loadContext_();
+    var cands = [];
+
+    // 1. Nguồn trực tiếp (RSS hoặc Google News site:)
+    var due = dueSources_(ctx);
+    stats.sources = due.length;
+    collectFromSources_(ctx, due, cands, stats, start, notes);
+
+    // 2. Google News theo từ khóa (bắt báo ngoài danh sách)
+    if (timeLeft_(start) > 90000) collectFromGNews_(ctx, cands, stats);
+
+    // 3. Lọc, phân loại, ghi
+    processCandidates_(ctx, cands, stats, start, notes);
+
+    saveContext_(ctx);
+  } catch (e) {
+    stats.errors++; notes.push('LỖI: ' + e.message);
+    console.error(e.stack || e);
+  } finally {
+    try { logRun_('Thu thập tin', stats, start, notes.join('; ').slice(0, 500)); } catch (e) { console.error(e); }
+    lock.releaseLock();
+  }
+}
+
+/** Nạp dữ liệu hai tab vào bộ nhớ. */
+function loadContext_() {
+  var src = openTable_(CFG.TAB_NGUON);
+  var news = openTable_(CFG.TAB_TIN);
+  var ctx = { src: src, news: news, byKey: {}, links: {}, titles: {}, nextId: 1, srcLog: [], maxStt: 0 };
+
+  src.rows.forEach(function (r, i) {
+    var key = String(src.get(r, 'Khóa nguồn') || '').trim();
+    if (!key) {
+      key = sourceKeyOf_(src.get(r, 'Địa chỉ (URL)'));
+      if (key) src.set(r, 'Khóa nguồn', key);
+    }
+    if (key && !(key in ctx.byKey)) ctx.byKey[key] = i;
+    var stt = Number(src.get(r, 'STT')) || 0;
+    if (stt > ctx.maxStt) ctx.maxStt = stt;
+  });
+
+  news.rows.forEach(function (r) {
+    var l = linkKey_(news.get(r, 'Link bài gốc'));
+    if (l) ctx.links[l] = 1;
+    var t = titleKey_(news.get(r, 'Tiêu đề'));
+    if (t) ctx.titles[t] = 1;
+    var m = String(news.get(r, 'Mã tin')).match(/(\d+)/);
+    if (m && +m[1] >= ctx.nextId) ctx.nextId = +m[1] + 1;
+  });
+  return ctx;
+}
+
+/** Ghi lại các cột thống kê của tab Nguồn tin và nhật ký nguồn. */
+function saveContext_(ctx) {
+  var cols = SOURCE_EXTRA_COLS.filter(function (c) { return c !== 'Khóa trạng thái'; }).concat(['Trạng thái nguồn']);
+  writeColumns_(ctx.src, cols);
+  logRows_(CFG.TAB_NK_NGUON, ctx.srcLog);
+  ctx.srcLog = [];
+}
+
+var NO_DIRECT_TYPES = ['Facebook', 'TikTok', 'YouTube', 'Nhà cung cấp dữ liệu', 'Người dùng gửi', 'Công cụ tìm kiếm'];
+
+/** Chọn các nguồn web cần lấy trong lần chạy này. */
+function dueSources_(ctx) {
+  var s = ctx.src, now = new Date(), out = [];
+  s.rows.forEach(function (r, i) {
+    var key = s.get(r, 'Khóa nguồn');
+    if (!key || isSocialKey_(key)) return;
+    if (NO_DIRECT_TYPES.indexOf(String(s.get(r, 'Loại nguồn'))) !== -1) return;
+    var st = String(s.get(r, 'Trạng thái nguồn'));
+    if (st === CFG.STATUS.ACTIVE || st === CFG.STATUS.TRIAL) { out.push(i); return; }
+    if (st === CFG.STATUS.DOWNGRADED) {
+      var last = parseDate_(s.get(r, 'Lần lấy cuối'));
+      if (!last || daysBetween_(last, now) * 24 >= CFG.DOWNGRADED_FETCH_HOURS) out.push(i);
+    }
+  });
+  return out;
+}
+
+/** Nguồn chỉ được dùng qua hợp đồng (không cào trực tiếp). */
+function noScrape_(s, r) {
+  var txt = normalize_(s.get(r, 'Ghi chú') + ' ' + s.get(r, 'Phương pháp thu thập'));
+  return txt.indexOf('khong cao') !== -1 || txt.indexOf('hop dong') !== -1;
+}
+
+function collectFromSources_(ctx, due, cands, stats, start, notes) {
+  var s = ctx.src, now = new Date();
+  var discoveries = 0;
+  var jobs = []; // {i, url, mode}
+
+  due.forEach(function (i) {
+    var r = s.rows[i];
+    var key = s.get(r, 'Khóa nguồn');
+    var feed = String(s.get(r, 'RSS đã xác minh') || '').trim();
+    var declared = String(s.get(r, 'RSS / API') || '').trim();
+    if (!feed && /^https?:\/\//i.test(declared)) feed = declared;
+
+    if (!feed && !noScrape_(s, r) && discoveries < 5 && timeLeft_(start) > 150000) {
+      discoveries++;
+      var found = discoverFeed_(s.get(r, 'Địa chỉ (URL)') || ('https://' + key));
+      feed = found || ('KHÔNG|' + Utilities.formatDate(now, CFG.TZ, 'yyyy-MM-dd'));
+      s.set(r, 'RSS đã xác minh', feed);
+      logSource_(ctx.srcLog, key, s.get(r, 'Tên nguồn'), found ? 'Tìm thấy RSS' : 'Không có RSS, dùng Google News site:', '', '', '', found || '');
+    } else if (/^KHÔNG\|/.test(feed)) {
+      var d = parseDate_(feed.split('|')[1]);
+      if (d && daysBetween_(d, now) >= 7 && discoveries < 5) { s.set(r, 'RSS đã xác minh', ''); } // thử lại lần sau
+    }
+
+    if (/^https?:\/\//i.test(feed)) jobs.push({ i: i, url: feed, mode: 'RSS' });
+    else jobs.push({ i: i, url: gnewsUrl_('site:' + key + ' (nghề OR "thường xuyên" OR "trung cấp" OR "9+")'), mode: 'Google News site:' });
+  });
+
+  for (var b = 0; b < jobs.length && timeLeft_(start) > 120000; b += 10) {
+    var batch = jobs.slice(b, b + 10);
+    var res = fetchMany_(batch.map(function (j) { return j.url; }));
+    batch.forEach(function (j, k) {
+      var r = s.rows[j.i];
+      s.set(r, 'Lần lấy cuối', fmtDate_(now));
+      if (!res[k].ok) {
+        stats.errors++;
+        s.set(r, 'Lỗi liên tiếp', (Number(s.get(r, 'Lỗi liên tiếp')) || 0) + 1);
+        if (j.mode === 'RSS' && Number(s.get(r, 'Lỗi liên tiếp')) >= 5) s.set(r, 'RSS đã xác minh', ''); // RSS hỏng: dò lại
+        return;
+      }
+      s.set(r, 'Lỗi liên tiếp', 0);
+      var key = s.get(r, 'Khóa nguồn');
+      parseFeed_(res[k].text).forEach(function (it) {
+        it.sourceKey = key;
+        it.sourceName = s.get(r, 'Tên nguồn');
+        it.channel = j.mode;
+        cands.push(it);
+      });
+    });
+  }
+  if (jobs.length && timeLeft_(start) <= 120000) notes.push('Hết giờ, còn nguồn chưa quét');
+}
+
+function collectFromGNews_(ctx, cands, stats) {
+  var urls = CFG.GNEWS_QUERIES.map(gnewsUrl_);
+  var res = fetchMany_(urls);
+  res.forEach(function (r) {
+    if (!r.ok) { stats.errors++; return; }
+    parseFeed_(r.text).forEach(function (it) {
+      var key = sourceKeyOf_(it.sourceUrl);
+      if (!key) return;
+      it.sourceKey = key;
+      it.channel = 'Google News';
+      var idx = ctx.byKey[key];
+      if (idx !== undefined) it.sourceName = ctx.src.get(ctx.src.rows[idx], 'Tên nguồn') || it.sourceName;
+      cands.push(it);
+    });
+  });
+}
+
+/** Lọc trùng, lọc từ khóa, phân loại bằng Gemini, ghi tin và tự thêm nguồn. */
+function processCandidates_(ctx, cands, stats, start, notes) {
+  var now = new Date();
+  var seenL = {}, seenT = {};
+  var pool = [];
+  var scanCount = {}, relCount = {};
+
+  cands.forEach(function (it) {
+    if (it.date && daysBetween_(it.date, now) > CFG.MAX_AGE_DAYS) return;
+    var lk = linkKey_(it.link), tk = titleKey_(it.title);
+    if (ctx.links[lk] || ctx.titles[tk] || seenL[lk] || seenT[tk]) return;
+    seenL[lk] = 1; seenT[tk] = 1;
+    var src = ctx.byKey[it.sourceKey];
+    if (src !== undefined && String(ctx.src.get(ctx.src.rows[src], 'Trạng thái nguồn')) === CFG.STATUS.BLOCKED) return;
+    if (src === undefined && (isSpam_(it.sourceKey, it.sourceName) || isAggregator_(it.sourceKey))) return;
+    // Google News thêm " - Tên báo" vào tiêu đề
+    if (it.channel === 'Google News' || /Google News/.test(it.channel)) it.title = it.title.replace(/\s+-\s+[^-]{2,60}$/, '');
+    it.kw = keywordScore_(it.title + ' ' + it.summary);
+    if (it.kw.score === 0) { scanCount[it.sourceKey] = (scanCount[it.sourceKey] || 0) + 1; return; }
+    pool.push(it);
+  });
+
+  pool.sort(function (a, b) { return b.kw.score - a.kw.score; });
+  var hasKey = !!getProp_('GEMINI_API_KEY', '');
+  var limit = hasKey ? CFG.GEMINI_MAX_ITEMS_PER_RUN : pool.length;
+  pool = pool.slice(0, limit);
+  stats.scanned = cands.length;
+
+  var accepted = [];
+  for (var b = 0; b < pool.length; b += CFG.GEMINI_BATCH) {
+    if (timeLeft_(start) < 40000) { notes.push('Hết giờ khi phân loại, phần còn lại để lần sau'); break; }
+    var batch = pool.slice(b, b + CFG.GEMINI_BATCH);
+    var ai = null;
+    if (hasKey) {
+      try { ai = geminiClassify_(batch); } catch (e) { stats.errors++; notes.push(e.message.slice(0, 150)); }
+    }
+    batch.forEach(function (it, k) {
+      var c = ai && ai[k] ? ai[k] : fallbackClassify_(it);
+      if (ai && !ai[k]) return; // Gemini bỏ sót: để lần sau
+      scanCount[it.sourceKey] = (scanCount[it.sourceKey] || 0) + 1;
+      if (Number(c.lien_quan) < CFG.MIN_AI_RELEVANCE) return;
+      relCount[it.sourceKey] = (relCount[it.sourceKey] || 0) + 1;
+      it.ai = c;
+      accepted.push(it);
+    });
+  }
+
+  // Tự thêm nguồn mới từ những tin đã đạt
+  accepted.forEach(function (it) {
+    if (ctx.byKey[it.sourceKey] === undefined) {
+      if (addProposedSource_(ctx, it.sourceKey, it.sourceName, 'Google News', 'web', '')) stats.newSources++;
+    }
+  });
+
+  // Ghi tin
+  var rows = accepted.map(function (it) { return newsRow_(ctx, it, CFG.REVIEW_NEWS, ''); });
+  appendObjects_(ctx.news, rows);
+  stats.written = rows.length;
+
+  // Cộng dồn thống kê nguồn
+  Object.keys(scanCount).forEach(function (k) {
+    var i = ctx.byKey[k]; if (i === undefined) return;
+    var r = ctx.src.rows[i];
+    ctx.src.set(r, 'Số tin quét', round1_((Number(ctx.src.get(r, 'Số tin quét')) || 0) + scanCount[k]));
+    ctx.src.set(r, 'Số tin liên quan', round1_((Number(ctx.src.get(r, 'Số tin liên quan')) || 0) + (relCount[k] || 0)));
+  });
+}
+
+function round1_(x) { return Math.round(x * 10) / 10; }
+
+/** Phân loại bằng từ khóa khi không có/không gọi được Gemini. */
+function fallbackClassify_(it) {
+  var kw = it.kw || keywordScore_(it.title + ' ' + it.summary);
+  var type = kw.types[0] || 'Tin chung, sự kiện';
+  return {
+    lien_quan: Math.min(1, kw.score / 4),
+    chu_de: kw.topics[0] || '', loai_tin: type,
+    muc_do: /VBQPPL|Sửa đổi|Xử lý/.test(type) ? 'Cao' : (/Vi phạm|Dự thảo/.test(type) ? 'Trung bình' : 'Thấp'),
+    dia_phuong: '', co_so: '', so_hieu: '', ngay_hieu_luc: '',
+    tom_tat: (it.summary || '').slice(0, 300), _fallback: true
+  };
+}
+
+/** Tạo object dòng Tin tức. */
+function newsRow_(ctx, it, review, note) {
+  var c = it.ai || {};
+  var id = 'T' + ('0000' + ctx.nextId++).slice(-Math.max(4, String(ctx.nextId - 1).length));
+  ctx.links[linkKey_(it.link)] = 1;
+  ctx.titles[titleKey_(it.title)] = 1;
+  return {
+    'Mã tin': id,
+    'Ngày đăng': it.date ? fmtDate_(it.date) : '',
+    'Ngày thu thập': fmtDate_(new Date()),
+    'Tiêu đề': it.title,
+    'Nguồn': it.sourceName || it.sourceKey,
+    'Link bài gốc': it.link,
+    'Chủ đề': c.chu_de || '',
+    'Loại tin': c.loai_tin || '',
+    'Địa phương': c.dia_phuong || '',
+    'Cơ sở được nêu tên': c.co_so || '',
+    'Số hiệu văn bản': c.so_hieu || '',
+    'Ngày hiệu lực': c.ngay_hieu_luc || '',
+    'Tóm tắt': c.tom_tat || '',
+    'Mức độ': c.muc_do || '',
+    'Trạng thái kiểm duyệt': review,
+    'Ghi chú': [c._fallback ? 'Phân loại theo từ khóa' : '', note].filter(String).join('; '),
+    'Khóa nguồn': it.sourceKey,
+    'Kênh thu thập': it.channel,
+    'Điểm liên quan': c.lien_quan === undefined ? '' : round1_(Number(c.lien_quan) * 100) / 100
+  };
+}
+
+/**
+ * Thêm một nguồn trạng thái "Nguồn đề xuất". kind: 'web' | 'Facebook' | 'TikTok'.
+ * Trả về true nếu đã thêm. Tuân thủ trần nguồn mới/ngày và bộ lọc rác.
+ */
+function addProposedSource_(ctx, key, name, origin, kind, url, reason) {
+  if (!key || ctx.byKey[key] !== undefined) return false;
+  var domain = key.split('/')[0];
+  if (isAggregator_(domain) && !isSocialKey_(key)) return false;
+  if (isSpam_(key, name)) {
+    logSource_(ctx.srcLog, key, name, 'Từ chối nguồn rác', '', '', '', 'Khớp mẫu rác');
+    return false;
+  }
+  if (dailyCounter_('newsrc') >= CFG.MAX_NEW_SOURCES_PER_DAY) return false;
+  dailyCounter_('newsrc', 1);
+
+  var gov = /\.gov\.vn$/.test(domain);
+  var social = kind === 'Facebook' || kind === 'TikTok';
+  var o = {
+    'STT': ++ctx.maxStt,
+    'Tên nguồn': name || key,
+    'Nhóm nguồn': social ? 'C. Mạng xã hội' : (gov ? 'A. Cơ quan nhà nước' : 'B. Báo điện tử'),
+    'Loại nguồn': social ? kind : (gov ? 'Cổng thông tin' : 'Báo điện tử'),
+    'Địa chỉ (URL)': url || ('https://' + key),
+    'RSS / API': social ? 'Không' : 'Chưa xác minh',
+    'Phương pháp thu thập': social ? 'Gemini + Google Search' : 'RSS tự dò, hoặc Google News site:',
+    'Tần suất': social ? 'Hằng ngày' : 'Mỗi giờ',
+    'Nội dung cần lấy': 'Tin GDNN, GDTX, trung cấp, hệ 9+, liên kết đào tạo',
+    'Trạng thái nguồn': CFG.STATUS.PROPOSED,
+    'Ghi chú': 'Tự phát hiện',
+    'Khóa nguồn': key,
+    'Nguồn phát hiện': origin,
+    'Ngày thêm': fmtDate_(new Date()),
+    'Ngày đổi trạng thái': fmtDate_(new Date()),
+    'Lý do trạng thái': reason || 'Có tin liên quan qua ' + origin,
+    'Số tin quét': 0, 'Số tin liên quan': 0, 'Lỗi liên tiếp': 0
+  };
+  appendObjects_(ctx.src, [o]);
+  ctx.byKey[key] = ctx.src.rows.length - 1;
+  logSource_(ctx.srcLog, key, o['Tên nguồn'], 'Thêm nguồn đề xuất', '', CFG.STATUS.PROPOSED, '', o['Lý do trạng thái']);
+  return true;
+}
+
+// ===== Social.gs =====
+/**
+ * Tác vụ hằng ngày: nhờ Gemini (Google Search) tìm bài/video và fanpage/tài khoản Facebook, TikTok công khai.
+ * Chỉ ghi bài có URL khớp với kết quả tìm kiếm thật (chống Gemini tự bịa link).
+ */
+function timMangXaHoi() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return;
+  var start = Date.now();
+  var stats = { sources: 0, scanned: 0, written: 0, newSources: 0, errors: 0 };
+  var notes = [];
+  try {
+    var ctx = loadContext_();
+    var queries = CFG.SOCIAL_TOPICS.map(function (t) { return { topic: t, srcIdx: -1 }; });
+
+    // Theo dõi thêm các trang/tài khoản đã được duyệt (tối đa 10 mỗi ngày, ưu tiên trang lâu chưa xem)
+    var tracked = [];
+    ctx.src.rows.forEach(function (r, i) {
+      var key = ctx.src.get(r, 'Khóa nguồn');
+      var st = String(ctx.src.get(r, 'Trạng thái nguồn'));
+      if (isSocialKey_(key) && key.indexOf('/') > 0 && (st === CFG.STATUS.ACTIVE || st === CFG.STATUS.TRIAL)) {
+        tracked.push({ i: i, last: parseDate_(ctx.src.get(r, 'Lần lấy cuối')) || new Date(0) });
+      }
+    });
+    tracked.sort(function (a, b) { return a.last - b.last; });
+    tracked.slice(0, 10).forEach(function (t) {
+      var r = ctx.src.rows[t.i];
+      queries.push({
+        topic: 'các bài đăng mới của trang/tài khoản "' + ctx.src.get(r, 'Tên nguồn') + '" (' + ctx.src.get(r, 'Địa chỉ (URL)') +
+          ') liên quan giáo dục nghề nghiệp, giáo dục thường xuyên, trung cấp, hệ 9+',
+        srcIdx: t.i
+      });
+    });
+
+    var rows = [];
+    for (var q = 0; q < queries.length; q++) {
+      if (timeLeft_(start) < 45000) { notes.push('Hết giờ, còn ' + (queries.length - q) + ' truy vấn'); break; }
+      var res;
+      try { res = geminiFindSocial_(queries[q].topic); } catch (e) { stats.errors++; notes.push(e.message.slice(0, 150)); continue; }
+      stats.sources++;
+      if (queries[q].srcIdx >= 0) ctx.src.set(ctx.src.rows[queries[q].srcIdx], 'Lần lấy cuối', fmtDate_(new Date()));
+
+      var groundedLinks = {}, groundedAccounts = {};
+      res.groundedUrls.forEach(function (u) { groundedLinks[linkKey_(u)] = 1; groundedAccounts[sourceKeyOf_(u)] = 1; });
+
+      // Fanpage / tài khoản mới
+      res.accounts.forEach(function (a) {
+        var url = String(a.url || '').trim();
+        var key = sourceKeyOf_(url);
+        if (!isSocialKey_(key) || key.indexOf('/') < 0) return;
+        if (/facebook\.com\/groups\//.test(key)) return; // không theo dõi nhóm
+        if (!groundedAccounts[key]) return;               // chỉ nhận tài khoản có trong kết quả tìm kiếm
+        var kind = key.indexOf('tiktok') === 0 ? 'TikTok' : (key.indexOf('youtube') === 0 ? 'YouTube' : 'Facebook');
+        if (addProposedSource_(ctx, key, a.ten, 'Gemini', kind, url, (a.loai ? a.loai + ': ' : '') + (a.ly_do || ''))) {
+          stats.newSources++;
+        }
+      });
+
+      // Bài đăng / video
+      res.posts.forEach(function (p) {
+        stats.scanned++;
+        var url = String(p.url || '').trim();
+        var key = sourceKeyOf_(url);
+        if (!/^https?:\/\//.test(url) || !isSocialKey_(key)) return;
+        var accKey = sourceKeyOf_(p.tai_khoan_url || '') || key;
+        var verified = groundedLinks[linkKey_(url)] || (accKey.indexOf('/') > 0 && groundedAccounts[accKey]);
+        if (!verified) return;
+        if (ctx.links[linkKey_(url)]) return;
+        var d = parseDate_(p.ngay_dang);
+        if (d && daysBetween_(d, new Date()) > 10) return;
+        var it = {
+          title: p.tieu_de || (p.tom_tat || '').slice(0, 120), link: url, date: d,
+          sourceKey: accKey, sourceName: p.tai_khoan || accKey, channel: 'Gemini + Google Search (' + (p.nen_tang || '') + ')',
+          ai: {
+            lien_quan: 0.7, chu_de: p.chu_de || '', loai_tin: p.loai_tin || 'Tin chung, sự kiện',
+            muc_do: p.loai_tin === 'Vi phạm được phản ánh' ? 'Trung bình' : 'Thấp',
+            dia_phuong: p.dia_phuong || '', co_so: p.co_so || '', tom_tat: p.tom_tat || ''
+          }
+        };
+        if (!it.title || ctx.titles[titleKey_(it.title)]) return;
+        rows.push(newsRow_(ctx, it, CFG.REVIEW_SOCIAL, 'Mạng xã hội, cần kiểm chứng'));
+        var si = ctx.byKey[accKey];
+        if (si !== undefined) {
+          var sr = ctx.src.rows[si];
+          ctx.src.set(sr, 'Số tin quét', (Number(ctx.src.get(sr, 'Số tin quét')) || 0) + 1);
+          ctx.src.set(sr, 'Số tin liên quan', (Number(ctx.src.get(sr, 'Số tin liên quan')) || 0) + 1);
+        }
+      });
+    }
+
+    appendObjects_(ctx.news, rows);
+    stats.written = rows.length;
+    saveContext_(ctx);
+  } catch (e) {
+    stats.errors++; notes.push('LỖI: ' + e.message); console.error(e.stack || e);
+  } finally {
+    try { logRun_('Tìm Facebook/TikTok (Gemini)', stats, start, notes.join('; ').slice(0, 500)); } catch (e) { console.error(e); }
+    lock.releaseLock();
+  }
+}
+
+// ===== Scoring.gs =====
+/**
+ * Tác vụ hằng ngày: chấm điểm nguồn 0–100 và tự đổi trạng thái.
+ * Tin cậy 30 + Liên quan 25 + Được duyệt 20 + Độ sớm 15 + Hoạt động 10.
+ */
+function chamDiemNguon() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return;
+  var start = Date.now();
+  var stats = { sources: 0, scanned: 0, written: 0, newSources: 0, errors: 0 };
+  var changes = 0;
+  try {
+    var ctx = loadContext_();
+    var agg = aggregateNews_(ctx.news);
+    var now = new Date();
+    var s = ctx.src;
+
+    s.rows.forEach(function (r) {
+      var key = s.get(r, 'Khóa nguồn');
+      if (!key) return;
+      stats.sources++;
+      var name = s.get(r, 'Tên nguồn');
+      var a = agg[key] || { n30: 0, relSum: 0, relN: 0, ok: 0, bad: 0, lagSum: 0, lagN: 0 };
+
+      var trust = trustScore_(key, s.get(r, 'Nhóm nguồn'), s.get(r, 'Nguồn phát hiện'));
+      var scanned = Number(s.get(r, 'Số tin quét')) || 0;
+      var rel = Number(s.get(r, 'Số tin liên quan')) || 0;
+      var ratio = (rel + 1) / (scanned + 2);                      // làm trơn: nguồn mới bắt đầu ở 0,5
+      var relevance = 25 * Math.min(1, ratio / 0.3);              // 30% tin liên quan là đủ điểm
+      var approved = (a.ok + a.bad) >= 3 ? 20 * a.ok / (a.ok + a.bad)
+        : 20 * (a.relN ? a.relSum / a.relN : 0.5);                // chưa có người duyệt: dùng điểm liên quan của Gemini
+      var lag = a.lagN ? a.lagSum / a.lagN : null;
+      var early = lag === null ? 7 : lag <= 3 ? 15 : lag <= 12 ? 11 : lag <= 24 ? 8 : lag <= 48 ? 5 : 2;
+      var activity = Math.min(10, a.n30 * 10 / 8);                // 8 tin liên quan/30 ngày là đủ điểm
+      var total = Math.round(trust + relevance + approved + early + activity);
+
+      s.set(r, 'Tin cậy (30)', Math.round(trust));
+      s.set(r, 'Liên quan (25)', Math.round(relevance));
+      s.set(r, 'Được duyệt (20)', Math.round(approved));
+      s.set(r, 'Độ sớm (15)', Math.round(early));
+      s.set(r, 'Hoạt động (10)', Math.round(activity));
+      s.set(r, 'Điểm tổng', total);
+      s.set(r, 'Tin 30 ngày', a.n30);
+      // Suy giảm dần để điểm phản ánh hoạt động gần đây
+      s.set(r, 'Số tin quét', round1_(scanned * 0.95));
+      s.set(r, 'Số tin liên quan', round1_(rel * 0.95));
+
+      var next = nextStatus_(s, r, key, name, total, a.n30, now);
+      if (next) {
+        var old = String(s.get(r, 'Trạng thái nguồn'));
+        s.set(r, 'Trạng thái nguồn', next.status);
+        s.set(r, 'Ngày đổi trạng thái', fmtDate_(now));
+        s.set(r, 'Lý do trạng thái', next.reason);
+        logSource_(ctx.srcLog, key, name, 'Đổi trạng thái', old, next.status, total, next.reason);
+        changes++;
+      }
+    });
+    saveContext_(ctx);
+  } catch (e) {
+    stats.errors++; console.error(e.stack || e);
+  } finally {
+    try { logRun_('Chấm điểm nguồn', stats, start, changes + ' nguồn đổi trạng thái'); } catch (e) { console.error(e); }
+    lock.releaseLock();
+  }
+}
+
+function trustScore_(key, group, origin) {
+  var d = key.split('/')[0];
+  if (/\.gov\.vn$/.test(d) || /(^|\.)(chinhphu\.vn|quochoi\.vn|vbpl\.vn)$/.test(d)) return 30;
+  if (isSocialKey_(key)) return origin === 'Danh sách gốc' ? 18 : 10;
+  if (origin === 'Danh sách gốc') return 24;              // báo trong danh sách ban đầu
+  if (/\.edu\.vn$/.test(d)) return 20;
+  if (/\.(org|com|net)\.vn$|\.vn$/.test(d)) return 15;
+  return 8;
+}
+
+/** Gom số liệu từ tab Tin tức theo Khóa nguồn (30 ngày gần nhất). */
+function aggregateNews_(news) {
+  var now = new Date(), out = {};
+  news.rows.forEach(function (r) {
+    var key = news.get(r, 'Khóa nguồn');
+    if (!key) return;
+    var got = parseDate_(news.get(r, 'Ngày thu thập'));
+    if (!got || daysBetween_(got, now) > 30) return;
+    var a = out[key] || (out[key] = { n30: 0, relSum: 0, relN: 0, ok: 0, bad: 0, lagSum: 0, lagN: 0 });
+    var review = String(news.get(r, 'Trạng thái kiểm duyệt'));
+    if (review === 'Loại bỏ') { a.bad++; return; }
+    if (review === 'Ví dụ mẫu') return;
+    a.n30++;
+    if (review === 'Đã duyệt' || review === 'Đã có kết luận') a.ok++;
+    var rel = news.get(r, 'Điểm liên quan');
+    if (rel !== '' && !isNaN(Number(rel))) { a.relSum += Number(rel); a.relN++; }
+    var pub = parseDate_(news.get(r, 'Ngày đăng'));
+    if (pub) { var h = Math.max(0, daysBetween_(pub, got) * 24); a.lagSum += Math.min(h, 96); a.lagN++; }
+  });
+  return out;
+}
+
+function isLocked_(v) {
+  return v === true || /^(có|co|x|true|khóa|khoa)$/i.test(String(v).trim());
+}
+
+/** Quy tắc đổi trạng thái. Trả về {status, reason} hoặc null nếu giữ nguyên. */
+function nextStatus_(s, r, key, name, score, n30, now) {
+  if (isLocked_(s.get(r, 'Khóa trạng thái'))) return null;
+  var T = CFG.THRESHOLD, S = CFG.STATUS;
+  var st = String(s.get(r, 'Trạng thái nguồn'));
+  if (st === S.BLOCKED) return null;
+  if (isSpam_(key, name)) return { status: S.BLOCKED, reason: 'Khớp mẫu nguồn rác' };
+
+  var added = parseDate_(s.get(r, 'Ngày thêm')) || now;
+  var age = daysBetween_(added, now);
+  var inState = daysBetween_(parseDate_(s.get(r, 'Ngày đổi trạng thái')) || added, now); // số ngày ở trạng thái hiện tại
+
+  switch (st) {
+    case S.PROPOSED:
+      if (score >= T.TRIAL && age >= T.TRIAL_DAYS) return { status: S.TRIAL, reason: 'Đạt ' + score + ' điểm sau ' + Math.floor(age) + ' ngày' };
+      if (age >= T.PROPOSAL_EXPIRE_DAYS) return { status: S.PAUSED, reason: 'Quá ' + T.PROPOSAL_EXPIRE_DAYS + ' ngày chưa đạt ' + T.TRIAL + ' điểm' };
+      return null;
+    case S.TRIAL:
+      if (score < T.PAUSE) return { status: S.PAUSED, reason: 'Điểm ' + score + ' < ' + T.PAUSE };
+      if (age >= T.OFFICIAL_DAYS && inState >= T.TRIAL_DAYS && score >= T.OFFICIAL) return { status: S.ACTIVE, reason: 'Đạt ' + score + ' điểm sau ' + Math.floor(age) + ' ngày' };
+      if (age >= T.OFFICIAL_DAYS && score < T.DOWNGRADE) return { status: S.DOWNGRADED, reason: 'Hết thử nghiệm, điểm ' + score + ' < ' + T.DOWNGRADE };
+      return null;
+    case S.ACTIVE:
+      if (age < T.OFFICIAL_DAYS && s.get(r, 'Nguồn phát hiện') === 'Danh sách gốc') return null; // cho nguồn gốc thời gian khởi động
+      if (score < T.PAUSE) return { status: S.PAUSED, reason: 'Điểm ' + score + ' < ' + T.PAUSE };
+      if (score < T.DOWNGRADE) return { status: S.DOWNGRADED, reason: 'Điểm ' + score + ' < ' + T.DOWNGRADE };
+      return null;
+    case S.DOWNGRADED:
+      if (score >= T.RECOVER) return { status: S.ACTIVE, reason: 'Phục hồi, điểm ' + score + ' ≥ ' + T.RECOVER };
+      if (score < T.PAUSE) return { status: S.PAUSED, reason: 'Điểm ' + score + ' < ' + T.PAUSE };
+      return null;
+    case S.PAUSED:
+      if (n30 > 0 && score >= T.TRIAL) return { status: S.TRIAL, reason: 'Có tin mới, điểm ' + score + ' ≥ ' + T.TRIAL };
+      return null;
+    default:
+      return null; // Cần xác minh và các trạng thái khác: để người dùng xử lý
+  }
+}
+
+// ===== Setup.gs =====
+/** Cài đặt lần đầu, menu và lịch chạy. */
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Thu thập tin')
+    .addItem('1. Cài đặt lần đầu', 'caiDat')
+    .addItem('2. Bật lịch chạy tự động', 'batLichChay')
+    .addSeparator()
+    .addItem('Chạy thu thập tin ngay', 'chayThuThap')
+    .addItem('Tìm Facebook/TikTok ngay (Gemini)', 'timMangXaHoi')
+    .addItem('Chấm điểm nguồn ngay', 'chamDiemNguon')
+    .addItem('Kiểm tra kết nối Gemini', 'kiemTraGemini')
+    .addSeparator()
+    .addItem('Tắt lịch chạy', 'tatLichChay')
+    .addToUi();
+}
+
+/** Thêm cột, tab nhật ký, danh mục trạng thái mới và điền khóa nguồn cho 32 nguồn ban đầu. Chạy lại nhiều lần vẫn an toàn. */
+function caiDat() {
+  var ss = ss_();
+  ensureColumns_(CFG.TAB_NGUON, SOURCE_EXTRA_COLS);
+  ensureColumns_(CFG.TAB_TIN, NEWS_EXTRA_COLS);
+
+  [[CFG.TAB_NK_NGUON, LOG_SOURCE_COLS], [CFG.TAB_NK_CHAY, LOG_RUN_COLS]].forEach(function (p) {
+    var sh = ss.getSheetByName(p[0]);
+    if (!sh) {
+      sh = ss.insertSheet(p[0]);
+      sh.getRange(1, 1, 1, p[1].length).setValues([p[1]]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+    }
+  });
+
+  // Danh mục: bổ sung trạng thái nguồn
+  var dm = ss.getSheetByName(CFG.TAB_DANHMUC);
+  var dmHeaders = dm.getRange(1, 1, 1, dm.getLastColumn()).getValues()[0];
+  var fc = dmHeaders.indexOf('Trạng thái nguồn') + 1;
+  var allStatus = [CFG.STATUS.PROPOSED, CFG.STATUS.TRIAL, CFG.STATUS.ACTIVE, CFG.STATUS.DOWNGRADED,
+    CFG.STATUS.PAUSED, CFG.STATUS.VERIFY, CFG.STATUS.BLOCKED];
+  if (fc > 0) {
+    dm.getRange(2, fc, 20, 1).clearContent();
+    dm.getRange(2, fc, allStatus.length, 1).setValues(allStatus.map(function (x) { return [x]; }));
+  }
+
+  // Nguồn tin: điền khóa nguồn, nguồn phát hiện, ngày thêm; kiểm tra dữ liệu
+  var t = openTable_(CFG.TAB_NGUON);
+  var today = fmtDate_(new Date());
+  t.rows.forEach(function (r) {
+    if (!t.get(r, 'Tên nguồn')) return;
+    if (!t.get(r, 'Khóa nguồn')) t.set(r, 'Khóa nguồn', sourceKeyOf_(t.get(r, 'Địa chỉ (URL)')));
+    if (!t.get(r, 'Nguồn phát hiện')) t.set(r, 'Nguồn phát hiện', 'Danh sách gốc');
+    if (!t.get(r, 'Ngày thêm')) t.set(r, 'Ngày thêm', today);
+    if (t.get(r, 'Lỗi liên tiếp') === '') t.set(r, 'Lỗi liên tiếp', 0);
+  });
+  writeColumns_(t, ['Khóa nguồn', 'Nguồn phát hiện', 'Ngày thêm', 'Lỗi liên tiếp']);
+
+  var n = Math.max(t.rows.length, 1) + 500;
+  var stCol = t.col('Trạng thái nguồn') + 1;
+  if (stCol > 0 && fc > 0) {
+    var rule = SpreadsheetApp.newDataValidation()
+      .requireValueInRange(dm.getRange(2, fc, 20, 1), true).setAllowInvalid(true).build();
+    t.sheet.getRange(t.headerRow + 1, stCol, n, 1).setDataValidation(rule);
+  }
+  var lockCol = t.col('Khóa trạng thái') + 1;
+  if (lockCol > 0) {
+    // Dùng danh sách chọn "Có" thay cho ô đánh dấu: ô đánh dấu trống vẫn bị Sheets tính là có dữ liệu
+    var lockRule = SpreadsheetApp.newDataValidation().requireValueInList(['Có'], true).setAllowInvalid(true).build();
+    t.sheet.getRange(t.headerRow + 1, lockCol, n, 1).setDataValidation(lockRule);
+    // Google News và các nguồn chỉ dùng qua hợp đồng/nhà cung cấp: khóa trạng thái để không bị chấm tự động
+    t.rows.forEach(function (r, i) {
+      var type = String(t.get(r, 'Loại nguồn'));
+      if (['Công cụ tìm kiếm', 'Nhà cung cấp dữ liệu', 'Người dùng gửi', 'Trang tổng hợp thương mại'].indexOf(type) !== -1) {
+        t.sheet.getRange(t.headerRow + 1 + i, lockCol).setValue('Có');
+      }
+    });
+  }
+
+  toast_('Đã cài đặt xong. Tiếp theo: dán GEMINI_API_KEY vào Script Properties rồi chọn "Bật lịch chạy tự động".');
+}
+
+/** Tạo lịch: thu thập mỗi giờ, MXH 7h sáng, chấm điểm 23h. */
+function batLichChay() {
+  tatLichChay();
+  ScriptApp.newTrigger('chayThuThap').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('timMangXaHoi').timeBased().atHour(7).everyDays(1).inTimezone(CFG.TZ).create();
+  ScriptApp.newTrigger('chamDiemNguon').timeBased().atHour(23).everyDays(1).inTimezone(CFG.TZ).create();
+  toast_('Đã bật lịch: thu thập mỗi giờ, tìm Facebook/TikTok 7h sáng, chấm điểm nguồn 23h.');
+}
+
+function tatLichChay() {
+  var names = ['chayThuThap', 'timMangXaHoi', 'chamDiemNguon'];
+  ScriptApp.getProjectTriggers().forEach(function (tr) {
+    if (names.indexOf(tr.getHandlerFunction()) !== -1) ScriptApp.deleteTrigger(tr);
+  });
+}
+
+function kiemTraGemini() {
+  var r = geminiCall_({ contents: [{ role: 'user', parts: [{ text: 'Trả lời đúng một từ: OK' }] }] });
+  toast_('Gemini trả lời: ' + geminiText_(r).trim().slice(0, 50));
+}
+
+function toast_(msg) {
+  console.log(msg);
+  try { SpreadsheetApp.getActive().toast(msg, 'Thu thập tin', 8); } catch (e) { /* chạy theo lịch: không có giao diện */ }
+}
+
+// ===== Api.gs =====
+/**
+ * API chỉ đọc cho app di động / dashboard (triển khai dạng Ứng dụng web).
+ * GET ?loai=tin&so=50&chu_de=...&tu_khoa=...&token=...
+ * GET ?loai=nguon&token=...
+ * Nếu Script Properties có API_TOKEN thì bắt buộc truyền đúng token.
+ */
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  var need = getProp_('API_TOKEN', '');
+  if (need && p.token !== need) return json_({ loi: 'Sai hoặc thiếu token' });
+
+  if (p.loai === 'nguon') {
+    var s = openTable_(CFG.TAB_NGUON);
+    var keep = ['STT', 'Tên nguồn', 'Nhóm nguồn', 'Loại nguồn', 'Địa chỉ (URL)', 'Trạng thái nguồn', 'Điểm tổng', 'Tin 30 ngày', 'Nguồn phát hiện', 'Ngày thêm'];
+    return json_({ nguon: s.rows.filter(function (r) { return s.get(r, 'Tên nguồn'); }).map(function (r) { return pick_(s, r, keep); }) });
+  }
+
+  var t = openTable_(CFG.TAB_TIN);
+  var limit = Math.min(500, Number(p.so) || 50);
+  var topic = p.chu_de || '', q = normalize_(p.tu_khoa || ''), level = p.muc_do || '';
+  var out = [];
+  for (var i = t.rows.length - 1; i >= 0 && out.length < limit; i--) {
+    var r = t.rows[i];
+    var review = String(t.get(r, 'Trạng thái kiểm duyệt'));
+    if (!t.get(r, 'Tiêu đề') || review === 'Loại bỏ' || review === 'Ví dụ mẫu') continue;
+    if (topic && t.get(r, 'Chủ đề') !== topic) continue;
+    if (level && t.get(r, 'Mức độ') !== level) continue;
+    if (q && normalize_(t.get(r, 'Tiêu đề') + ' ' + t.get(r, 'Tóm tắt')).indexOf(q) === -1) continue;
+    out.push(pick_(t, r, ['Mã tin', 'Ngày đăng', 'Ngày thu thập', 'Tiêu đề', 'Nguồn', 'Link bài gốc', 'Chủ đề', 'Loại tin',
+      'Địa phương', 'Cơ sở được nêu tên', 'Số hiệu văn bản', 'Ngày hiệu lực', 'Tóm tắt', 'Mức độ', 'Trạng thái kiểm duyệt', 'Kênh thu thập']));
+  }
+  return json_({ cap_nhat: fmtDate_(new Date()), so_tin: out.length, tin: out });
+}
+
+function pick_(t, r, names) {
+  var o = {};
+  names.forEach(function (n) {
+    var v = t.get(r, n);
+    o[n] = v instanceof Date ? fmtDate_(v) : v;
+  });
+  return o;
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}

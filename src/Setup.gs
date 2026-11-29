@@ -6,9 +6,10 @@ function onOpen() {
     .addItem('2. Bật lịch chạy tự động', 'batLichChay')
     .addSeparator()
     .addItem('Chạy thu thập tin ngay', 'chayThuThap')
-    .addItem('Tìm Facebook/TikTok ngay (Gemini)', 'timMangXaHoi')
+    .addItem('Tìm Facebook/TikTok ngay (Serper)', 'timMangXaHoi')
     .addItem('Chấm điểm nguồn ngay', 'chamDiemNguon')
     .addItem('Kiểm tra kết nối Gemini', 'kiemTraGemini')
+    .addItem('Kiểm tra kết nối Serper', 'kiemTraSerper')
     .addSeparator()
     .addItem('Tắt lịch chạy', 'tatLichChay')
     .addToUi();
@@ -95,6 +96,13 @@ function tatLichChay() {
 function kiemTraGemini() {
   var r = geminiCall_({ contents: [{ role: 'user', parts: [{ text: 'Trả lời đúng một từ: OK' }] }] });
   toast_('Gemini trả lời: ' + geminiText_(r).trim().slice(0, 50));
+}
+
+/** Gọi thử một truy vấn Serper (tốn 1 lượt) và báo số kết quả. */
+function kiemTraSerper() {
+  var r = serperSearchMany_(['site:facebook.com "giáo dục nghề nghiệp"'])[0];
+  if (!r.ok) throw new Error(r.error);
+  toast_('Serper OK: ' + r.items.length + ' kết quả. Ví dụ: ' + (r.items[0] ? r.items[0].link : '(không có)'));
 }
 
 function toast_(msg) {

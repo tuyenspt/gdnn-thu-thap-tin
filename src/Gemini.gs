@@ -1,4 +1,4 @@
-/** Gọi Gemini API: phân loại, tóm tắt tin và tìm bài/tài khoản Facebook, TikTok công khai qua Google Search. */
+/** Gọi Gemini API: phân loại và tóm tắt tin (không dùng Google Search grounding). */
 
 function geminiKey_() {
   var k = getProp_('GEMINI_API_KEY', '');
@@ -88,44 +88,4 @@ function geminiClassify_(items) {
   var out = items.map(function () { return null; });
   arr.forEach(function (o) { if (o && o.i >= 0 && o.i < out.length) out[o.i] = o; });
   return out;
-}
-
-/** Lấy URL thật từ đường dẫn chuyển hướng của Google Search grounding. */
-function resolveRedirect_(uri) {
-  try {
-    var r = UrlFetchApp.fetch(uri, { followRedirects: false, muteHttpExceptions: true });
-    var h = r.getHeaders();
-    return h.Location || h.location || uri;
-  } catch (e) { return uri; }
-}
-
-/**
- * Nhờ Gemini (có Google Search) tìm bài đăng/video và tài khoản Facebook, TikTok công khai về một chủ đề.
- * Trả về {posts:[...], accounts:[...], groundedUrls:[...]}.
- */
-function geminiFindSocial_(topic) {
-  var prompt =
-    'Dùng Google Search, tìm các bài đăng và video CÔNG KHAI trên Facebook và TikTok tại Việt Nam trong 7 ngày gần đây về: ' + topic +
-    '. Ưu tiên: thay đổi chính sách, văn bản pháp luật; phản ánh vi phạm, lừa đảo tuyển sinh, bằng cấp; tin từ cơ quan quản lý, trường, báo chí. ' +
-    'Đồng thời liệt kê fanpage/tài khoản công khai đăng thường xuyên về chủ đề này (cơ quan nhà nước, trường, báo, người làm nội dung giáo dục). ' +
-    'KHÔNG đưa nhóm kín, tài khoản cá nhân riêng tư. Chỉ đưa URL bạn thực sự thấy trong kết quả tìm kiếm, không tự tạo URL. ' +
-    'Chỉ trả về JSON, không giải thích, theo mẫu:\n' +
-    '{"posts":[{"url":"","nen_tang":"Facebook|TikTok","tai_khoan":"","tai_khoan_url":"","tieu_de":"","ngay_dang":"dd/MM/yyyy","tom_tat":"",' +
-    '"chu_de":"","loai_tin":"","dia_phuong":"","co_so":""}],' +
-    '"accounts":[{"ten":"","url":"","nen_tang":"Facebook|TikTok","loai":"Cơ quan nhà nước|Trường|Báo chí|Cá nhân sáng tạo nội dung|Khác","ly_do":""}]}\n' +
-    'chu_de chọn trong ' + JSON.stringify(listTopics_()) + '; loai_tin chọn trong ' + JSON.stringify(LIST_TYPES) + '.';
-
-  var resp = geminiCall_({
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    tools: [{ google_search: {} }],
-    generationConfig: { temperature: 0.2 }
-  });
-  var data = extractJson_(geminiText_(resp)) || {};
-  var grounded = [];
-  try {
-    (resp.candidates[0].groundingMetadata.groundingChunks || []).forEach(function (c) {
-      if (c.web && c.web.uri) grounded.push(resolveRedirect_(c.web.uri));
-    });
-  } catch (e) { /* không có grounding */ }
-  return { posts: data.posts || [], accounts: data.accounts || [], groundedUrls: grounded };
 }

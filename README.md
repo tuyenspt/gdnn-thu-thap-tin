@@ -7,7 +7,7 @@ Hệ thống tự lấy tin về **giáo dục nghề nghiệp, giáo dục thư
 | Tác vụ | Lịch | Việc làm |
 |---|---|---|
 | `chayThuThap` | Mỗi giờ | Lấy RSS của các nguồn *Đang theo dõi* và *Thử nghiệm* (nguồn *Hạ cấp* 6 giờ/lần). Nguồn không có RSS thì tự dò; nếu vẫn không có thì lấy qua Google News `site:tên-miền`. Quét thêm 8 truy vấn Google News theo từ khóa. Lọc trùng, lọc từ khóa, nhờ Gemini phân loại và tóm tắt, ghi vào tab **Tin tức**. Báo mới xuất hiện trong kết quả liên quan thì tự thêm vào tab **Nguồn tin** với trạng thái *Nguồn đề xuất*. |
-| `timMangXaHoi` | 7h sáng | Gemini dùng Google Search tìm bài/video **công khai** trên Facebook, TikTok theo 6 chủ đề, và xem bài mới của tối đa 10 fanpage/tài khoản đã theo dõi. Chỉ ghi link **khớp kết quả tìm kiếm thật** (loại link Gemini tự bịa). Fanpage/tài khoản mới được thêm làm *Nguồn đề xuất*. Bài MXH ghi trạng thái *Chưa kiểm chứng*. |
+| `timMangXaHoi` | 7h sáng | Gọi **Serper.dev** (kết quả Google Search thật) với 6 truy vấn × 2 nền tảng (`site:facebook.com`, `site:tiktok.com`, lọc 1 tuần), cộng tối đa 10 fanpage/tài khoản đã theo dõi (`site:facebook.com/ten-trang`). Mọi link lấy từ kết quả tìm kiếm, không có link do AI tạo. Lọc từ khóa, Gemini (nếu có key) phân loại và tóm tắt đoạn trích. Fanpage/tài khoản mới được thêm làm *Nguồn đề xuất*. Bài MXH ghi trạng thái *Chưa kiểm chứng*. Cả lần chạy mất khoảng 10–30 giây. |
 | `chamDiemNguon` | 23h | Chấm điểm mọi nguồn 0–100 và tự đổi trạng thái. |
 | `doGet` | Khi app gọi | API JSON chỉ đọc cho app di động/dashboard. |
 
@@ -41,10 +41,11 @@ Khớp mẫu rác (cờ bạc, cho vay, tên miền .xyz/.top...) --> Chặn
 4. Vẫn ở **Cài đặt dự án → Thuộc tính tập lệnh → Thêm thuộc tính**:
    - `GEMINI_API_KEY` = key "GDNN thu thap tin" lấy từ https://aistudio.google.com/api-keys (tự dán, **không** gửi key qua chat, không ghi vào mã hay Sheet).
    - Tùy chọn `GEMINI_MODEL` (mặc định `gemini-3.8-flash`).
+   - `SERPER_API_KEY` = khóa lấy ở https://serper.dev (đăng ký miễn phí, được 2.500 lượt tìm; vào mục *API Key*). Dùng cho phần tìm Facebook/TikTok.
    - Tùy chọn `API_TOKEN` = một chuỗi bí mật bạn tự đặt, app phải gửi kèm khi đọc API.
 5. Quay lại trình soạn thảo, chọn hàm `caiDat` → **Chạy** → cấp quyền khi Google hỏi (chọn tài khoản của bạn → Nâng cao → Đi tới dự án).
    Hàm này thêm các cột chấm điểm, tab *Nhật ký nguồn*, *Nhật ký chạy*, bổ sung trạng thái nguồn ở tab *Danh mục*.
-6. Chọn hàm `kiemTraGemini` → Chạy, để chắc key dùng được. Sau đó chạy `chayThuThap` một lần và xem tab *Tin tức*.
+6. Chọn hàm `kiemTraGemini` và `kiemTraSerper` → Chạy, để chắc hai khóa dùng được. Sau đó chạy `chayThuThap` một lần và xem tab *Tin tức*.
 7. Chọn hàm `batLichChay` → Chạy để bật lịch tự động.
 
 Từ lần sau mở Sheet sẽ có menu **Thu thập tin** để chạy tay từng việc.
@@ -80,9 +81,10 @@ Sau khi sửa file trong `src/`, chạy `./build.sh` để cập nhật `dist/Ta
 |---|---|
 | `src/Config.gs` | Từ khóa, truy vấn Google News, chủ đề MXH, ngưỡng điểm, mẫu nguồn rác. **Sửa ở đây** khi cần chỉnh. |
 | `src/Collector.gs` | Tác vụ thu thập mỗi giờ, tự thêm nguồn |
-| `src/Social.gs` | Tìm Facebook/TikTok qua Gemini |
+| `src/Social.gs` | Tìm Facebook/TikTok qua Serper |
+| `src/Serper.gs` | Gọi Serper.dev (Google Search API) |
 | `src/Scoring.gs` | Chấm điểm và tự đổi trạng thái nguồn |
-| `src/Gemini.gs` | Gọi Gemini: phân loại/tóm tắt, tìm kiếm có Google Search |
+| `src/Gemini.gs` | Gọi Gemini: phân loại/tóm tắt |
 | `src/Feeds.gs` | Đọc RSS/Atom, dò RSS, Google News |
 | `src/SheetStore.gs` | Đọc/ghi Sheet theo tên cột |
 | `src/Setup.gs` | Cài đặt, menu, lịch chạy |
@@ -90,8 +92,9 @@ Sau khi sửa file trong `src/`, chạy `./build.sh` để cập nhật `dist/Ta
 
 ## Giới hạn cần biết
 
-- **Facebook, TikTok**: Gemini chỉ thấy nội dung công khai mà Google Search đã lập chỉ mục, thường chậm vài giờ đến vài ngày và không đầy đủ. Không đọc được nhóm kín. Muốn đầy đủ hơn cần dịch vụ social listening hoặc API chính thức của Meta.
+- **Facebook, TikTok**: Serper chỉ thấy nội dung công khai mà Google Search đã lập chỉ mục, thường chậm vài giờ đến vài ngày và không đầy đủ. Không đọc được nhóm kín. Muốn đầy đủ hơn cần dịch vụ social listening hoặc API chính thức của Meta.
 - **Google News**: link bài là link chuyển hướng của Google News (bấm vẫn mở đúng bài).
 - **Thư viện Pháp luật, LuatVietnam**: không cào trực tiếp (dòng có ghi chú "Không cào"), chỉ lấy tiêu đề qua Google News.
 - **Hạn mức Apps Script** (tài khoản Gmail thường): mỗi lần chạy tối đa 6 phút, tổng 90 phút/ngày, 20.000 lượt gọi URL/ngày. Hệ thống tự dừng ở 4,5 phút và để phần còn lại cho lần sau.
-- **Chi phí Gemini**: khoảng 4 lượt phân loại mỗi giờ + 16 lượt tìm kiếm mỗi ngày. Tìm kiếm có Google Search tính phí theo lượt sau hạn mức miễn phí, xem bảng giá trong AI Studio.
+- **Chi phí Gemini**: khoảng 4 lượt phân loại mỗi giờ + vài lượt cho MXH mỗi ngày, không dùng Google Search grounding.
+- **Chi phí Serper**: khoảng 22 lượt/ngày (≈ 660 lượt/tháng), trần cứng `SERPER_MAX_PER_DAY` = 40 trong `Config.gs`. 2.500 lượt miễn phí dùng được khoảng 3 tháng; sau đó gói 50 USD / 50.000 lượt (hạn 6 tháng).

@@ -56,7 +56,7 @@ Từ lần sau mở Sheet sẽ có menu **Thu thập tin** để chạy tay từ
 
 App nằm ở thư mục [`app/`](app/). Đây là ứng dụng web cài được (PWA): mở một đường link trên điện thoại rồi thêm vào màn hình chính, app có biểu tượng riêng, chạy toàn màn hình, xem được tin đã tải khi mất mạng. Không cần lên Google Play/App Store, không cần tài khoản nhà phát triển.
 
-Chức năng: bảng tin (lọc theo mức độ, loại tin, chủ đề, kênh, trạng thái duyệt; tìm kiếm không dấu), mở/chia sẻ bài gốc, **Duyệt / Loại bỏ** tin (kết quả dùng để chấm điểm "Được duyệt" của nguồn), **Gửi link** Facebook/TikTok/báo, màn hình **Theo dõi** (số tin theo ngày, loại, mức độ, kênh; nguồn theo trạng thái; nguồn điểm cao; các lần chạy và lỗi), thông báo đẩy qua app ntfy.
+Chức năng: **trang chủ Tổng quan** dạng dashboard (tin mới 24 giờ, tin mức Cao, tin chờ duyệt, nguồn đang theo dõi; danh sách *Cần chú ý*; xu hướng 14 ngày theo mức độ; tỉ lệ báo chí/Facebook/TikTok/người gửi; ô theo nhóm tin; chủ đề, địa phương, nguồn đưa tin nhiều; bấm vào số liệu nào cũng mở Bảng tin đã lọc sẵn), bảng tin (lọc theo mức độ, loại tin, chủ đề, kênh, trạng thái duyệt; tìm kiếm không dấu), mở/chia sẻ bài gốc, **Duyệt / Loại bỏ** tin (kết quả dùng để chấm điểm "Được duyệt" của nguồn), **Gửi link** Facebook/TikTok/báo, màn hình **Theo dõi** (số tin theo ngày, loại, mức độ, kênh; nguồn theo trạng thái; nguồn điểm cao; các lần chạy và lỗi), thông báo đẩy qua app ntfy.
 
 ### Bước 1. Bật API trong Apps Script
 

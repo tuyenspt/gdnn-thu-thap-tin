@@ -67,7 +67,7 @@ Chức năng: **trang chủ Tổng quan** dạng dashboard (tin mới 24 giờ, 
 2. **Triển khai → Tùy chọn triển khai mới → loại Ứng dụng web**. *Thực thi dưới dạng*: **Tôi**. *Người có quyền truy cập*: **Bất kỳ ai**. Bấm Triển khai, cấp quyền, chép **URL ứng dụng web** dạng `https://script.google.com/macros/s/…/exec`.
 3. Mỗi lần dán mã mới vào Apps Script: **Triển khai → Quản lý các bản triển khai → bút chì → Phiên bản: Phiên bản mới → Triển khai**. URL giữ nguyên.
 
-"Bất kỳ ai" nghĩa là ai có URL đều gọi được, nên **token là lớp bảo vệ**: không có đúng token thì không đọc, không ghi được gì.
+Địa chỉ Ứng dụng web đã gắn sẵn trong `app/app.js` (`DEFAULT_API`), nên người dùng mở app là đọc được tin, không phải cài đặt gì. Đọc tin và gửi link (tối đa `LINK_PER_DAY` = 50 link/ngày, ghi *Chưa kiểm chứng*) không cần token; **duyệt / loại bỏ tin luôn cần `API_TOKEN`** (nhập ở mục *Nâng cao* trong tab Cài đặt). Muốn khóa lại: `READ_NEEDS_TOKEN = Có` (đọc cần token), `LINK_NEEDS_TOKEN = Có` (gửi link cần token). Nếu tạo bản triển khai mới (URL mới) thì sửa `DEFAULT_API`.
 
 ### Bước 2. Đưa app lên mạng (GitHub Pages)
 

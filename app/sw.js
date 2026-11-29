@@ -1,5 +1,5 @@
 // Lưu sẵn giao diện để app mở được khi mất mạng. Dữ liệu tin do app tự lưu (localStorage).
-const CACHE = 'tin-gdnn-v2';
+const CACHE = 'tin-gdnn-v3';
 const SHELL = ['./', './index.html', './app.js', './home.js', './styles.css', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 

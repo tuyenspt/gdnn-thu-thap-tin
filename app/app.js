@@ -2,7 +2,9 @@
    địa chỉ API và mã truy cập do người dùng nhập, lưu trên máy (localStorage). */
 'use strict';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
+// Địa chỉ Ứng dụng web Apps Script gắn sẵn: mở app là đọc được tin, không phải cài đặt gì.
+const DEFAULT_API = 'https://script.google.com/macros/s/AKfycbwBO_Wc70UMrZoBrjsoOai7JhdG-fZmZuoMh29jM0YRWuEFLOEOcYdJFrtsEo2cXsM/exec';
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* bộ nhớ đầy hoặc bị chặn */ } },
@@ -14,7 +16,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const idNum = (id) => { const m = String(id || '').match(/(\d+)/); return m ? +m[1] : 0; };
 
 const state = {
-  cfg: LS.get('cfg', { apiUrl: '', token: '', ntfy: '' }),
+  cfg: Object.assign({ apiUrl: '', token: '', ntfy: '' }, LS.get('cfg', {})),
   items: [],
   updatedAt: null,
   demo: false,
@@ -24,7 +26,7 @@ const state = {
   installEvt: null
 };
 
-const TITLES = { home: 'Tổng quan', tin: 'Bảng tin', gui: 'Gửi link', theodoi: 'Hệ thống', caidat: 'Cài đặt' };
+const TITLES = { home: 'Trang chủ', tin: 'Bảng tin', gui: 'Gửi link', theodoi: 'Hệ thống', caidat: 'Cài đặt' };
 const TYPES = ['VBQPPL mới ban hành', 'Dự thảo lấy ý kiến', 'Sửa đổi, bãi bỏ, hết hiệu lực', 'Hướng dẫn, công văn chỉ đạo',
   'Vi phạm được phản ánh', 'Xử lý, kết luận thanh tra', 'Tin chung, sự kiện'];
 const TOPICS = ['Giáo dục nghề nghiệp', 'Giáo dục thường xuyên', 'Trung cấp', 'Hệ 9+ / trung học nghề', 'Liên kết đào tạo với doanh nghiệp'];
@@ -43,7 +45,6 @@ document.addEventListener('DOMContentLoaded', () => {
   route();
   renderList();
   if (isConfigured()) refresh();
-  else showBanner('Chưa kết nối hệ thống. Vào <a href="#caidat">Cài đặt</a> để nhập địa chỉ Ứng dụng web và mã truy cập, hoặc <a href="#" id="demoLink">xem thử dữ liệu mẫu</a>.');
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
   document.addEventListener('visibilitychange', () => {
@@ -86,7 +87,8 @@ function readIncomingLinks() {
   }
 }
 
-function isConfigured() { return !!(state.cfg.apiUrl && /^https:\/\//.test(state.cfg.apiUrl)); }
+function apiUrl() { return state.cfg.apiUrl && /^https:\/\//.test(state.cfg.apiUrl) ? state.cfg.apiUrl : DEFAULT_API; }
+function isConfigured() { return !!apiUrl(); }
 
 /* ---------- Điều hướng ---------- */
 function route() {
@@ -103,7 +105,7 @@ function route() {
 
 /* ---------- Gọi API ---------- */
 async function apiGet(params) {
-  const url = new URL(state.cfg.apiUrl);
+  const url = new URL(apiUrl());
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
   if (state.cfg.token) url.searchParams.set('token', state.cfg.token);
   const res = await fetch(url.toString(), { redirect: 'follow' });
@@ -115,7 +117,7 @@ async function apiGet(params) {
 
 async function apiPost(body) {
   // text/plain để trình duyệt không gửi yêu cầu kiểm tra trước (Apps Script không hỗ trợ)
-  const res = await fetch(state.cfg.apiUrl, {
+  const res = await fetch(apiUrl(), {
     method: 'POST', redirect: 'follow',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(Object.assign({ token: state.cfg.token }, body))
@@ -135,6 +137,7 @@ async function refresh() {
     state.items = j.tin || [];
     state.updatedAt = j.cap_nhat;
     state.fetchedAt = Date.now();
+    state.loadError = '';
     LS.set('tin_cache', { at: j.cap_nhat, items: state.items });
     const maxId = state.items.reduce((m, it) => Math.max(m, idNum(it['Mã tin'])), 0);
     if (maxId) LS.set('seen_id', maxId);
@@ -143,6 +146,7 @@ async function refresh() {
     renderHome();
     if (!$('#view-theodoi').hidden || !$('#view-home').hidden) loadDash(true);
   } catch (e) {
+    state.loadError = e.message; renderHome();
     showBanner('Không tải được tin mới: ' + esc(e.message) + (state.items.length ? '. Đang hiện bản lưu lúc ' + esc(state.updatedAt || '') + '.' : ''));
   } finally {
     btn.classList.remove('spin');
@@ -202,13 +206,13 @@ function renderList() {
         (isNew ? '<span class="badge new">Mới</span>' : '') +
         (review === 'Đã duyệt' ? '<span class="badge ok">Đã duyệt</span>' : '') +
       '</div>' +
-      '<h3>' + esc(it['Tiêu đề']) + '</h3>' +
-      '<div class="src">' + esc(it['Nguồn'] || '') + ' · ' + esc(it['Ngày đăng'] || it['Ngày thu thập'] || '') +
+      '<h3>' + (it['Link bài gốc'] ? '<a href="' + esc(it['Link bài gốc']) + '" target="_blank" rel="noopener">' + esc(it['Tiêu đề']) + '</a>' : esc(it['Tiêu đề'])) + '</h3>' +
+      '<div class="src"><b>' + esc(sourceName(it)) + '</b> · ' + esc(it['Ngày đăng'] || it['Ngày thu thập'] || '') +
         (channelOf(it) === 'mxh' ? ' · MXH' : '') + (review && review !== 'Đã duyệt' ? ' · ' + esc(review) : '') + '</div>' +
       (it['Tóm tắt'] ? '<p class="sum">' + esc(it['Tóm tắt']) + '</p>' : '') +
       (facts ? '<p class="facts">' + esc(facts) + '</p>' : '') +
       '<div class="actions">' +
-        (it['Link bài gốc'] ? '<a class="btn primary" href="' + esc(it['Link bài gốc']) + '" target="_blank" rel="noopener">Mở bài gốc</a>' : '') +
+        (it['Link bài gốc'] ? '<a class="btn ghost" href="' + esc(it['Link bài gốc']) + '" target="_blank" rel="noopener">Đọc bài gốc ↗</a>' : '') +
         '<button class="btn ghost" data-act="share">Chia sẻ</button>' +
         (state.cfg.token && review !== 'Đã duyệt' ? '<button class="btn good" data-act="Đã duyệt">Duyệt</button>' : '') +
         (state.cfg.token ? '<button class="btn danger" data-act="Loại bỏ">Loại bỏ</button>' : '') +
@@ -221,7 +225,7 @@ async function onItemClick(e) {
   if (!li) return;
   const act = e.target.closest('[data-act]');
   if (e.target.closest('a')) return;
-  if (!act) { li.classList.toggle('open'); return; }
+  if (!act) { const a = li.querySelector('h3 a'); if (a && !getSelection().toString()) window.open(a.href, '_blank', 'noopener'); return; }
   const it = state.items.find((x) => String(x['Mã tin']) === li.dataset.id);
   if (!it) return;
   if (act.dataset.act === 'share') {
@@ -247,7 +251,6 @@ async function sendLink() {
   const url = $('#linkUrl').value.trim();
   const out = $('#sendResult');
   if (!/^https?:\/\/\S+$/.test(url)) { out.textContent = 'Hãy dán một link bắt đầu bằng https://'; return; }
-  if (!isConfigured() || !state.cfg.token) { out.innerHTML = 'Cần nhập địa chỉ hệ thống và mã truy cập trong <a href="#caidat">Cài đặt</a> trước.'; return; }
   const btn = $('#sendLink');
   btn.disabled = true; btn.textContent = 'Đang gửi… (có thể mất 10–20 giây)';
   out.textContent = '';
@@ -333,6 +336,7 @@ function renderDash(d) {
 /* ---------- Cài đặt ---------- */
 function renderSettings() {
   $('#apiUrl').value = state.cfg.apiUrl || '';
+  $('#apiUrl').placeholder = 'Mặc định: hệ thống GDNN';
   $('#apiToken').value = state.cfg.token || '';
   $('#ntfyTopic').value = state.cfg.ntfy || '';
   updateNtfyLink();
@@ -380,15 +384,14 @@ function updateNtfyLink() {
 
 async function saveCfg() {
   const out = $('#cfgResult');
-  const apiUrl = $('#apiUrl').value.trim();
-  if (apiUrl && !/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec/.test(apiUrl)) {
+  const newUrl = $('#apiUrl').value.trim();
+  if (newUrl && !/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec/.test(newUrl)) {
     out.textContent = 'Địa chỉ phải có dạng https://script.google.com/macros/s/…/exec';
     return;
   }
-  state.cfg = { apiUrl, token: $('#apiToken').value.trim(), ntfy: $('#ntfyTopic').value.trim() };
+  state.cfg = { apiUrl: newUrl, token: $('#apiToken').value.trim(), ntfy: $('#ntfyTopic').value.trim() };
   LS.set('cfg', state.cfg);
   state.demo = false;
-  if (!apiUrl) { out.textContent = 'Đã lưu.'; return; }
   out.textContent = 'Đang kiểm tra…';
   try {
     const j = await apiGet({ loai: 'tin', so: 1 });
@@ -401,7 +404,7 @@ async function saveCfg() {
 
 function shareCfg() {
   if (!isConfigured()) { toast('Nhập và lưu địa chỉ trước'); return; }
-  const raw = JSON.stringify({ u: state.cfg.apiUrl, t: state.cfg.token, n: state.cfg.ntfy });
+  const raw = JSON.stringify({ u: state.cfg.apiUrl || '', t: state.cfg.token, n: state.cfg.ntfy });
   const enc = btoa(unescape(encodeURIComponent(raw))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const link = location.origin + location.pathname + '#ketnoi=' + enc;
   copyText(link);

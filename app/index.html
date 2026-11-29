@@ -19,7 +19,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1 id="screenTitle">Tổng quan</h1>
+    <h1 id="screenTitle">Trang chủ</h1>
     <button id="refreshBtn" class="icon-btn" aria-label="Tải lại">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
     </button>
@@ -91,51 +91,52 @@
 
     <!-- CÀI ĐẶT -->
     <section id="view-caidat" class="view" hidden>
+      <div class="card pad">
+        <h2>App đã sẵn sàng</h2>
+        <p class="muted">Không cần cài đặt gì: mở app là có tin, bấm tiêu đề để đọc bài gốc. Các mục dưới đây đều không bắt buộc.</p>
+      </div>
+
       <div class="card pad" id="installCard">
-        <h2>Cài app lên điện thoại</h2>
+        <h2>Thêm app vào màn hình chính (tùy chọn)</h2>
         <div id="installBody"></div>
       </div>
 
       <div class="card pad">
-        <h2>Kết nối hệ thống</h2>
-        <label for="apiUrl">Địa chỉ Ứng dụng web (Apps Script)</label>
-        <input id="apiUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
-        <label for="apiToken">Mã truy cập (API_TOKEN)</label>
-        <input id="apiToken" type="password" placeholder="Mã đặt trong Script Properties" autocomplete="off">
-        <div class="row">
-          <button id="saveCfg" class="btn primary">Lưu và kiểm tra</button>
-          <button id="shareCfg" class="btn ghost">Tạo link cài cho máy khác</button>
-        </div>
-        <p id="cfgResult" class="small"></p>
-      </div>
-
-      <div class="card pad">
-        <h2>Thông báo đẩy</h2>
-        <p class="muted">Hệ thống gửi thông báo qua app miễn phí <b>ntfy</b> mỗi khi có tin mức độ Cao (văn bản mới, sửa đổi, vi phạm nghiêm trọng).</p>
-        <label for="ntfyTopic">Tên kênh ntfy (giống NTFY_TOPIC trong Apps Script)</label>
+        <h2>Nhận thông báo tin quan trọng (tùy chọn)</h2>
+        <p class="muted">Hệ thống báo qua app miễn phí <b>ntfy</b> khi có tin mức độ Cao (văn bản mới, sửa đổi, vi phạm nghiêm trọng).</p>
+        <label for="ntfyTopic">Tên kênh ntfy</label>
         <input id="ntfyTopic" type="text" placeholder="gdnn-…" autocomplete="off" autocapitalize="off">
         <div class="row">
           <a id="ntfyOpen" class="btn ghost" target="_blank" rel="noopener">Mở trong app ntfy</a>
         </div>
         <ol class="small steps">
           <li>Cài app <b>ntfy</b>: <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Android (Google Play)</a> · <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">iPhone (App Store)</a>.</li>
-          <li>Trong ntfy bấm <b>+</b> (Subscribe), nhập đúng tên kênh ở trên, máy chủ để mặc định <code>ntfy.sh</code>.</li>
-          <li>Cho phép ntfy gửi thông báo khi điện thoại hỏi.</li>
+          <li>Trong ntfy bấm <b>+</b> (Subscribe), nhập đúng tên kênh, máy chủ để mặc định <code>ntfy.sh</code>.</li>
         </ol>
       </div>
 
-      <div class="card pad">
-        <h2>Bộ nhớ</h2>
+      <details class="card pad adv">
+        <summary><h2>Nâng cao (dành cho người quản trị)</h2></summary>
+        <p class="muted small">Chỉ cần nếu bạn muốn <b>duyệt / loại bỏ tin</b> ngay trong app, hoặc nối app với một hệ thống khác.</p>
+        <label for="apiToken">Mã quản trị (API_TOKEN)</label>
+        <input id="apiToken" type="password" placeholder="Để trống nếu chỉ đọc tin" autocomplete="off">
+        <label for="apiUrl">Địa chỉ hệ thống (để trống = mặc định)</label>
+        <input id="apiUrl" type="url" placeholder="Mặc định: hệ thống GDNN" autocomplete="off">
+        <div class="row">
+          <button id="saveCfg" class="btn primary">Lưu và kiểm tra</button>
+          <button id="shareCfg" class="btn ghost">Tạo link cho máy khác</button>
+        </div>
+        <p id="cfgResult" class="small"></p>
         <p class="muted small" id="cacheInfo"></p>
         <button id="clearCache" class="btn ghost">Xóa dữ liệu đã lưu trên máy</button>
         <p class="muted small">Phiên bản <span id="ver"></span></p>
-      </div>
+      </details>
     </section>
   </main>
 
   <nav class="tabbar" aria-label="Chuyển màn hình">
     <a href="#home" data-view="home" class="on">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg><span>Tổng quan</span></a>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg><span>Trang chủ</span></a>
     <a href="#tin" data-view="tin">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 5h16v2H4zm0 4h16v2H4zm0 4h10v2H4zm0 4h10v2H4z"/></svg><span>Bảng tin</span></a>
     <a href="#gui" data-view="gui">

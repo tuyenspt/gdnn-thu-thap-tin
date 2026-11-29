@@ -299,7 +299,7 @@ function addProposedSource_(ctx, key, name, origin, kind, url, reason) {
     'Loại nguồn': social ? kind : (gov ? 'Cổng thông tin' : 'Báo điện tử'),
     'Địa chỉ (URL)': url || ('https://' + key),
     'RSS / API': social ? 'Không' : 'Chưa xác minh',
-    'Phương pháp thu thập': social ? 'Gemini + Google Search' : 'RSS tự dò, hoặc Google News site:',
+    'Phương pháp thu thập': social ? 'Serper (Google Search)' : 'RSS tự dò, hoặc Google News site:',
     'Tần suất': social ? 'Hằng ngày' : 'Mỗi giờ',
     'Nội dung cần lấy': 'Tin GDNN, GDTX, trung cấp, hệ 9+, liên kết đào tạo',
     'Trạng thái nguồn': CFG.STATUS.PROPOSED,

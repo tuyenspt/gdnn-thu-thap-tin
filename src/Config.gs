@@ -1,6 +1,6 @@
 /**
  * Cấu hình chung. Sửa ở đây khi cần đổi từ khóa, ngưỡng, lịch chạy.
- * KHÔNG ghi API key vào file này. API key nằm trong Script Properties (GEMINI_API_KEY).
+ * KHÔNG ghi API key vào file này. API key nằm trong Script Properties (GEMINI_API_KEY, SERPER_API_KEY).
  */
 var CFG = {
   TZ: 'Asia/Ho_Chi_Minh',
@@ -85,15 +85,31 @@ var CFG = {
   ],
   GNEWS_WINDOW: 'when:2d',
 
-  // Truy vấn Gemini tìm Facebook/TikTok công khai
-  SOCIAL_TOPICS: [
-    'giáo dục nghề nghiệp, trường nghề, học nghề',
-    'giáo dục thường xuyên, trung tâm GDNN-GDTX',
-    'trường trung cấp, tuyển sinh trung cấp',
-    'hệ 9+, trung học nghề, học sinh tốt nghiệp THCS đi học nghề',
-    'liên kết đào tạo giữa trường nghề và doanh nghiệp',
-    'phản ánh vi phạm, lừa đảo tuyển sinh, bằng cấp tại trường nghề, trung cấp'
+  // Tìm Facebook/TikTok công khai qua Serper.dev (kết quả Google Search thật, không qua Gemini).
+  // Mỗi cụm từ được chạy riêng cho từng nền tảng (site:facebook.com, site:tiktok.com).
+  // Lưu ý gói miễn phí của Serper: KHÔNG dùng dấu ngoặc kép cùng site: (bị lỗi "Query pattern not allowed").
+  SOCIAL_QUERIES: [
+    'giáo dục nghề nghiệp',
+    'trường nghề tuyển sinh',
+    'trung tâm GDNN-GDTX',
+    'trường trung cấp',
+    'học nghề sau THCS hệ 9+',
+    'liên kết đào tạo doanh nghiệp trường nghề',
+    'trung cấp lừa đảo bằng cấp'
   ],
+  SOCIAL_PLATFORMS: ['facebook.com', 'tiktok.com'],
+  // Facebook dùng tìm kiếm web thường; TikTok dùng tab Video của Google (có tên kênh, ngày đăng)
+  SERPER_ENDPOINT: { 'facebook.com': 'search', 'tiktok.com': 'videos' },
+  SOCIAL_TRACKED_MAX: 10,       // số fanpage/tài khoản đã theo dõi đưa vào vòng xoay (ưu tiên trang lâu chưa xem)
+  SOCIAL_QUERIES_PER_RUN: 8,    // chạy mỗi giờ: mỗi lần lấy 8 truy vấn kế tiếp trong vòng xoay
+  SOCIAL_MAX_AGE_DAYS: 3,
+  // Bài MXH chỉ được ghi khi thuộc nhóm trọng tâm, hoặc điểm liên quan >= SOCIAL_MIN_RELEVANCE
+  SOCIAL_FOCUS_TYPES: ['VBQPPL mới ban hành', 'Dự thảo lấy ý kiến', 'Sửa đổi, bãi bỏ, hết hiệu lực',
+    'Vi phạm được phản ánh', 'Xử lý, kết luận thanh tra'],
+  SOCIAL_MIN_RELEVANCE: 0.8,
+  SERPER_TIME_FILTER: 'qdr:d',  // chỉ lấy kết quả Google lập chỉ mục trong 24 giờ qua
+  SERPER_NUM: 10,               // gói miễn phí trả tối đa 10 kết quả mỗi truy vấn
+  SERPER_MAX_PER_DAY: 200,      // trần số lượt gọi Serper mỗi ngày (8 lượt x 24 giờ = 192)
 
   // Chống nguồn rác
   SPAM_PATTERNS: ['casino', 'ca cuoc', 'nha cai', 'bet', 'slot', 'xo so', 'lo de', 'sex', 'cho vay', 'vay nhanh',

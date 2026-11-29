@@ -2,7 +2,7 @@
    địa chỉ API và mã truy cập do người dùng nhập, lưu trên máy (localStorage). */
 'use strict';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* bộ nhớ đầy hoặc bị chặn */ } },
@@ -24,7 +24,7 @@ const state = {
   installEvt: null
 };
 
-const TITLES = { tin: 'Bảng tin', gui: 'Gửi link', theodoi: 'Theo dõi', caidat: 'Cài đặt' };
+const TITLES = { home: 'Tổng quan', tin: 'Bảng tin', gui: 'Gửi link', theodoi: 'Hệ thống', caidat: 'Cài đặt' };
 const TYPES = ['VBQPPL mới ban hành', 'Dự thảo lấy ý kiến', 'Sửa đổi, bãi bỏ, hết hiệu lực', 'Hướng dẫn, công văn chỉ đạo',
   'Vi phạm được phản ánh', 'Xử lý, kết luận thanh tra', 'Tin chung, sự kiện'];
 const TOPICS = ['Giáo dục nghề nghiệp', 'Giáo dục thường xuyên', 'Trung cấp', 'Hệ 9+ / trung học nghề', 'Liên kết đào tạo với doanh nghiệp'];
@@ -74,7 +74,7 @@ function readIncomingLinks() {
       LS.set('cfg', state.cfg);
       setTimeout(() => toast('Đã nhận cấu hình kết nối'), 300);
     } catch (e) { setTimeout(() => toast('Link cài đặt không hợp lệ'), 300); }
-    history.replaceState(null, '', location.pathname + '#tin');
+    history.replaceState(null, '', location.pathname + '#home');
   }
   const p = new URLSearchParams(location.search);
   const shared = [p.get('share_url'), p.get('share_text'), p.get('share_title')].filter(Boolean).join(' ');
@@ -90,12 +90,13 @@ function isConfigured() { return !!(state.cfg.apiUrl && /^https:\/\//.test(state
 
 /* ---------- Điều hướng ---------- */
 function route() {
-  const v = (location.hash.replace('#', '') || 'tin').split('?')[0];
-  const view = TITLES[v] ? v : 'tin';
+  const v = (location.hash.replace('#', '') || 'home').split('?')[0];
+  const view = TITLES[v] ? v : 'home';
   $$('.view').forEach((s) => { s.hidden = s.id !== 'view-' + view; });
   $$('.tabbar a').forEach((a) => a.classList.toggle('on', a.dataset.view === view));
   $('#screenTitle').textContent = TITLES[view];
   if (view === 'theodoi') loadDash();
+  if (view === 'home') { renderHome(); loadDash(); }
   if (view === 'caidat') renderSettings();
   window.scrollTo(0, 0);
 }
@@ -130,7 +131,7 @@ async function refresh() {
   const btn = $('#refreshBtn');
   btn.classList.add('spin');
   try {
-    const j = await apiGet({ loai: 'tin', so: 300 });
+    const j = await apiGet({ loai: 'tin', so: 500 });
     state.items = j.tin || [];
     state.updatedAt = j.cap_nhat;
     state.fetchedAt = Date.now();
@@ -139,7 +140,8 @@ async function refresh() {
     if (maxId) LS.set('seen_id', maxId);
     hideBanner();
     renderList();
-    if (!$('#view-theodoi').hidden) loadDash(true);
+    renderHome();
+    if (!$('#view-theodoi').hidden || !$('#view-home').hidden) loadDash(true);
   } catch (e) {
     showBanner('Không tải được tin mới: ' + esc(e.message) + (state.items.length ? '. Đang hiện bản lưu lúc ' + esc(state.updatedAt || '') + '.' : ''));
   } finally {
@@ -162,7 +164,7 @@ function matches(it) {
   if (f.level && it['Mức độ'] !== f.level) return false;
   if (f.type && it['Loại tin'] !== f.type) return false;
   if (f.topic && it['Chủ đề'] !== f.topic) return false;
-  if (f.channel && channelOf(it) !== f.channel) return false;
+  if (f.channel && (f.channel === 'fb' || f.channel === 'tt' ? platformOf(it) !== f.channel : channelOf(it) !== f.channel)) return false;
   if (f.review === 'cho' && !/Chờ duyệt|Chưa kiểm chứng/.test(it['Trạng thái kiểm duyệt'])) return false;
   if (f.review && f.review !== 'cho' && it['Trạng thái kiểm duyệt'] !== f.review) return false;
   if (f.q) {
@@ -266,14 +268,15 @@ async function sendLink() {
 /* ---------- Theo dõi ---------- */
 async function loadDash(force) {
   const box = $('#dash');
-  if (state.demo) { renderDash(demoOverview()); return; }
+  if (state.demo) { state.dash = demoOverview(); renderDash(state.dash); renderHome(); return; }
   if (!isConfigured()) { box.innerHTML = '<p class="muted">Chưa kết nối hệ thống. Vào <a href="#caidat">Cài đặt</a>.</p>'; return; }
-  if (!force && state.dash && Date.now() - state.dashAt < 5 * 60 * 1000) { renderDash(state.dash); return; }
+  if (!force && state.dash && Date.now() - state.dashAt < 5 * 60 * 1000) { renderDash(state.dash); renderHome(); return; }
   if (!state.dash) box.innerHTML = '<p class="muted">Đang tải…</p>';
   try {
     state.dash = await apiGet({ loai: 'tong_quan' });
     state.dashAt = Date.now();
     renderDash(state.dash);
+    renderHome();
   } catch (e) {
     box.innerHTML = '<p class="muted">Không tải được số liệu: ' + esc(e.message) + '</p>';
   }
@@ -455,15 +458,13 @@ function loadDemo() {
   state.demo = true;
   const today = new Date();
   const d = (h) => { const x = new Date(today - h * 3600000); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0') + ' ' + String(x.getHours()).padStart(2, '0') + ':00'; };
-  state.items = [
-    { 'Mã tin': 'MAU3', 'Ngày đăng': d(2), 'Tiêu đề': '[Mẫu] Lấy ý kiến dự thảo Thông tư hướng dẫn đào tạo trình độ trung cấp theo hình thức tích lũy mô-đun', 'Nguồn': 'Cổng TTĐT (mẫu)', 'Link bài gốc': '', 'Chủ đề': 'Trung cấp', 'Loại tin': 'Dự thảo lấy ý kiến', 'Địa phương': 'Toàn quốc', 'Tóm tắt': 'Dữ liệu minh họa giao diện, không phải tin thật.', 'Mức độ': 'Trung bình', 'Trạng thái kiểm duyệt': 'Chờ duyệt', 'Kênh thu thập': 'RSS' },
-    { 'Mã tin': 'MAU2', 'Ngày đăng': d(5), 'Tiêu đề': '[Mẫu] Phụ huynh phản ánh trung tâm tuyển sinh hệ 9+ thu phí ngoài quy định', 'Nguồn': 'Facebook (mẫu)', 'Link bài gốc': '', 'Chủ đề': 'Hệ 9+ / trung học nghề', 'Loại tin': 'Vi phạm được phản ánh', 'Địa phương': 'Tỉnh A', 'Cơ sở được nêu tên': 'Trung tâm B', 'Tóm tắt': 'Dữ liệu minh họa giao diện, không phải tin thật.', 'Mức độ': 'Cao', 'Trạng thái kiểm duyệt': 'Chưa kiểm chứng', 'Kênh thu thập': 'Serper (Facebook)' },
-    { 'Mã tin': 'MAU1', 'Ngày đăng': d(26), 'Tiêu đề': '[Mẫu] Hội nghị gắn kết nhà trường và doanh nghiệp trong đào tạo nghề', 'Nguồn': 'Báo điện tử (mẫu)', 'Link bài gốc': '', 'Chủ đề': 'Liên kết đào tạo với doanh nghiệp', 'Loại tin': 'Tin chung, sự kiện', 'Địa phương': 'Tỉnh C', 'Tóm tắt': 'Dữ liệu minh họa giao diện, không phải tin thật.', 'Mức độ': 'Thấp', 'Trạng thái kiểm duyệt': 'Đã duyệt', 'Kênh thu thập': 'Google News' }
-  ];
+  state.items = demoItems();
+
   state.updatedAt = d(0);
   showBanner('Đang xem <b>dữ liệu mẫu</b>. Vào <a href="#caidat">Cài đặt</a> để kết nối hệ thống thật.');
   renderList();
-  if (!$('#view-theodoi').hidden) loadDash();
+  renderHome();
+  if (!$('#view-theodoi').hidden || !$('#view-home').hidden) loadDash();
 }
 
 function demoOverview() {

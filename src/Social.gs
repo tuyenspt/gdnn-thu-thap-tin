@@ -3,13 +3,17 @@
  * xem bài mới của các fanpage/tài khoản đã theo dõi, và tự thêm fanpage/tài khoản mới làm "Nguồn đề xuất".
  * Mọi link đều lấy từ kết quả tìm kiếm, không có link do AI tạo ra.
  */
+var SOCIAL_TASK = 'Tìm Facebook/TikTok (Serper)';
+
 function timMangXaHoi() {
   var lock = LockService.getScriptLock();
   // Chạy cùng giờ với chayThuThap: chờ tối đa 3 phút để không bị bỏ lượt
-  if (!lock.tryLock(180000)) { console.log('Đang có lần chạy khác quá lâu, bỏ qua.'); return; }
+  if (!lock.tryLock(180000)) { console.log('Đang có lần chạy khác quá lâu, bỏ qua.'); logSkip_(SOCIAL_TASK); return; }
   var start = Date.now();
   var stats = { sources: 0, scanned: 0, written: 0, newSources: 0, errors: 0 };
   var notes = [];
+  var logRow = 0;
+  try { logRow = logRunStart_(SOCIAL_TASK); } catch (e) { console.error(e); }
   try {
     var ctx = loadContext_();
     var jobs = nextSocialJobs_(socialJobs_(ctx));
@@ -33,7 +37,7 @@ function timMangXaHoi() {
   } catch (e) {
     stats.errors++; notes.push('LỖI: ' + e.message); console.error(e.stack || e);
   } finally {
-    try { logRun_('Tìm Facebook/TikTok (Serper)', stats, start, notes.join('; ').slice(0, 500)); } catch (e) { console.error(e); }
+    try { logRun_(SOCIAL_TASK, stats, start, notes.join('; ').slice(0, 500), logRow); } catch (e) { console.error(e); }
     lock.releaseLock();
   }
 }
@@ -127,7 +131,7 @@ function processSocial_(ctx, cands, stats, start, notes) {
 
   var accepted = [], skipped = 0;
   for (var b = 0; b < pool.length; b += CFG.GEMINI_BATCH) {
-    if (timeLeft_(start) < 40000) { notes.push('Hết giờ khi phân loại'); break; }
+    if (timeLeft_(start) < CFG.GEMINI_MIN_LEFT_MS) { notes.push('Hết giờ khi phân loại'); break; }
     var batch = pool.slice(b, b + CFG.GEMINI_BATCH);
     var ai = null;
     if (hasKey) {

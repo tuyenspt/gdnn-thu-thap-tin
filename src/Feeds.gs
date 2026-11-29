@@ -61,8 +61,12 @@ function fetchMany_(urls) {
   try {
     res = UrlFetchApp.fetchAll(reqs);
   } catch (e) {
-    // Một URL lỗi DNS làm hỏng cả lô: thử từng URL
+    // Một URL lỗi DNS làm hỏng cả lô: thử từng URL, nhưng tối đa FETCH_FALLBACK_MAX_MS
+    // (tải lần lượt 8-10 trang chậm, mỗi trang tới 60 giây, từng làm cả lần chạy bị dừng ở 6 phút)
+    var t0 = Date.now();
+    progress_('tải lần lượt ' + urls.length + ' địa chỉ (cả lô lỗi: ' + String(e.message || e).slice(0, 80) + ')');
     res = urls.map(function (u) {
+      if (Date.now() - t0 > CFG.FETCH_FALLBACK_MAX_MS) return { error: 'bỏ qua vì hết thời gian tải lần lượt' };
       try { return UrlFetchApp.fetch(u, FETCH_OPTS); } catch (err) { return { error: String(err) }; }
     });
   }
@@ -94,7 +98,7 @@ function discoverFeed_(homeUrl) {
     });
   }
   CFG.RSS_COMMON_PATHS.forEach(function (p) { cands.push(base + p); });
-  cands = cands.filter(function (u, i) { return cands.indexOf(u) === i; }).slice(0, 8);
+  cands = cands.filter(function (u, i) { return cands.indexOf(u) === i; }).slice(0, 5);
 
   var res = fetchMany_(cands);
   for (var i = 0; i < res.length; i++) {

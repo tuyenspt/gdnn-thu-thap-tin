@@ -17,6 +17,7 @@ var CFG = {
   // Giới hạn thời gian một lần chạy (Apps Script dừng ở 6 phút)
   TIME_BUDGET_MS: 4.5 * 60 * 1000,
   GEMINI_MIN_LEFT_MS: 75000,        // còn ít hơn mức này thì không gọi thêm lô Gemini (một lần gọi có thể mất ~60 giây)
+  FETCH_FALLBACK_MAX_MS: 45000,     // khi cả lô tải lỗi, tải lần lượt từng địa chỉ nhưng không quá 45 giây
   FEED_DISCOVERY_PER_RUN: 1,        // số nguồn được dò RSS mỗi lần chạy
   FEED_DISCOVERY_MIN_LEFT_MS: 160000, // dò RSS chỉ khi còn đủ thời gian (một trang treo tốn tới ~2 phút)
 
@@ -434,6 +435,22 @@ function logRunStart_(task) {
   ]]);
   return row;
 }
+/**
+ * Ghi bước đang làm vào dòng "Đang chạy" của Nhật ký chạy (và console). Nếu lần chạy bị dừng ở 6 phút,
+ * ô Ghi chú cho biết nó kẹt ở bước nào.
+ */
+var RUN_PROGRESS_ = { row: 0, start: 0 };
+function progress_(msg) {
+  var sec = RUN_PROGRESS_.start ? Math.round((Date.now() - RUN_PROGRESS_.start) / 1000) : 0;
+  console.log('[' + sec + 's] ' + msg);
+  if (!RUN_PROGRESS_.row) return;
+  try {
+    var sheet = ss_().getSheetByName(CFG.TAB_NK_CHAY);
+    sheet.getRange(RUN_PROGRESS_.row, LOG_RUN_COLS.length).setValue('Đang chạy (' + sec + 's): ' + msg + ' — nếu không đổi nữa là đã bị Google dừng ở 6 phút');
+    SpreadsheetApp.flush();
+  } catch (e) { console.error(e); }
+}
+
 var RUN_PENDING_NOTE = 'Đang chạy... (nếu dòng này không đổi nữa thì lần chạy đã bị Google dừng vì quá 6 phút)';
 
 function logRun_(task, stats, start, note, row) {
@@ -524,8 +541,12 @@ function fetchMany_(urls) {
   try {
     res = UrlFetchApp.fetchAll(reqs);
   } catch (e) {
-    // Một URL lỗi DNS làm hỏng cả lô: thử từng URL
+    // Một URL lỗi DNS làm hỏng cả lô: thử từng URL, nhưng tối đa FETCH_FALLBACK_MAX_MS
+    // (tải lần lượt 8-10 trang chậm, mỗi trang tới 60 giây, từng làm cả lần chạy bị dừng ở 6 phút)
+    var t0 = Date.now();
+    progress_('tải lần lượt ' + urls.length + ' địa chỉ (cả lô lỗi: ' + String(e.message || e).slice(0, 80) + ')');
     res = urls.map(function (u) {
+      if (Date.now() - t0 > CFG.FETCH_FALLBACK_MAX_MS) return { error: 'bỏ qua vì hết thời gian tải lần lượt' };
       try { return UrlFetchApp.fetch(u, FETCH_OPTS); } catch (err) { return { error: String(err) }; }
     });
   }
@@ -557,7 +578,7 @@ function discoverFeed_(homeUrl) {
     });
   }
   CFG.RSS_COMMON_PATHS.forEach(function (p) { cands.push(base + p); });
-  cands = cands.filter(function (u, i) { return cands.indexOf(u) === i; }).slice(0, 8);
+  cands = cands.filter(function (u, i) { return cands.indexOf(u) === i; }).slice(0, 5);
 
   var res = fetchMany_(cands);
   for (var i = 0; i < res.length; i++) {
@@ -750,7 +771,9 @@ function chayThuThap() {
   var notes = [];
   var logRow = 0;
   try { logRow = logRunStart_('Thu thập tin'); } catch (e) { console.error(e); }
+  RUN_PROGRESS_ = { row: logRow, start: start };
   try {
+    progress_('nạp Sheet');
     var ctx = loadContext_();
     var cands = [];
 
@@ -760,15 +783,18 @@ function chayThuThap() {
     collectFromSources_(ctx, due, cands, stats, start, notes);
 
     // 2. Google News theo từ khóa (bắt báo ngoài danh sách)
-    if (timeLeft_(start) > 90000) collectFromGNews_(ctx, cands, stats);
+    if (timeLeft_(start) > 90000) { progress_('Google News theo từ khóa'); collectFromGNews_(ctx, cands, stats); }
 
     // 3. Lọc, phân loại, ghi
+    progress_('lọc và phân loại ' + cands.length + ' tin');
     processCandidates_(ctx, cands, stats, start, notes);
+    progress_('lưu Sheet');
     saveContext_(ctx);
 
     // 4. Dò RSS cho nguồn chưa có (làm sau cùng, mỗi lần ít nguồn, vì trang cơ quan nhà nước
     //    có thể treo tới 60 giây mỗi lần tải và từng làm cả lần chạy bị dừng ở 6 phút)
     if (discoverFeeds_(ctx, start, notes)) saveContext_(ctx);
+    progress_('gửi thông báo');
     try { thongBaoTinMoi_(); } catch (e) { notes.push('Thông báo: ' + e.message.slice(0, 100)); }
   } catch (e) {
     stats.errors++; notes.push('LỖI: ' + e.message);
@@ -855,6 +881,7 @@ function collectFromSources_(ctx, due, cands, stats, start, notes) {
 
   for (var b = 0; b < jobs.length && timeLeft_(start) > 120000; b += 10) {
     var batch = jobs.slice(b, b + 10);
+    progress_('tải nguồn ' + (b + 1) + '-' + (b + batch.length) + '/' + jobs.length + ': ' + batch.map(function (j) { return domainOf_(j.url) === 'news.google.com' ? 'gn:' + ctx.src.get(ctx.src.rows[j.i], 'Khóa nguồn') : domainOf_(j.url); }).join(', '));
     var res = fetchMany_(batch.map(function (j) { return j.url; }));
     batch.forEach(function (j, k) {
       var r = s.rows[j.i];
@@ -915,6 +942,7 @@ function discoverFeeds_(ctx, start, notes) {
     SpreadsheetApp.flush();
     done++;
     var t0 = Date.now();
+    progress_('dò RSS ' + key);
     var found = discoverFeed_(s.get(r, 'Địa chỉ (URL)') || ('https://' + key));
     if (found) s.set(r, 'RSS đã xác minh', found);
     logSource_(ctx.srcLog, key, s.get(r, 'Tên nguồn'), found ? 'Tìm thấy RSS' : 'Không có RSS, dùng Google News site:', '', '', '', found || '');
@@ -974,6 +1002,7 @@ function processCandidates_(ctx, cands, stats, start, notes) {
     var batch = pool.slice(b, b + CFG.GEMINI_BATCH);
     var ai = null;
     if (hasKey) {
+      progress_('Gemini lô ' + (b / CFG.GEMINI_BATCH + 1) + ' (' + batch.length + ' tin)');
       try { ai = geminiClassify_(batch); } catch (e) { stats.errors++; notes.push(e.message.slice(0, 150)); }
     }
     batch.forEach(function (it, k) {

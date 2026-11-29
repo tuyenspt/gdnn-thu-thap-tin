@@ -15,6 +15,7 @@ var CFG = {
   // Giới hạn thời gian một lần chạy (Apps Script dừng ở 6 phút)
   TIME_BUDGET_MS: 4.5 * 60 * 1000,
   GEMINI_MIN_LEFT_MS: 75000,        // còn ít hơn mức này thì không gọi thêm lô Gemini (một lần gọi có thể mất ~60 giây)
+  FETCH_FALLBACK_MAX_MS: 45000,     // khi cả lô tải lỗi, tải lần lượt từng địa chỉ nhưng không quá 45 giây
   FEED_DISCOVERY_PER_RUN: 1,        // số nguồn được dò RSS mỗi lần chạy
   FEED_DISCOVERY_MIN_LEFT_MS: 160000, // dò RSS chỉ khi còn đủ thời gian (một trang treo tốn tới ~2 phút)
 

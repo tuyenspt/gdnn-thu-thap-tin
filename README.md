@@ -40,7 +40,7 @@ Khớp mẫu rác (cờ bạc, cho vay, tên miền .xyz/.top...) --> Chặn
 3. Bấm biểu tượng bánh răng **Cài đặt dự án** → đánh dấu *Hiển thị tệp kê khai "appsscript.json"* → mở file `appsscript.json`, dán nội dung [`dist/appsscript.json`](dist/appsscript.json), Lưu.
 4. Vẫn ở **Cài đặt dự án → Thuộc tính tập lệnh → Thêm thuộc tính**:
    - `GEMINI_API_KEY` = key "GDNN thu thap tin" lấy từ https://aistudio.google.com/api-keys (tự dán, **không** gửi key qua chat, không ghi vào mã hay Sheet).
-   - Tùy chọn `GEMINI_MODEL` (mặc định `gemini-2.5-flash`).
+   - Tùy chọn `GEMINI_MODEL` (mặc định `gemini-3.8-flash`).
    - Tùy chọn `API_TOKEN` = một chuỗi bí mật bạn tự đặt, app phải gửi kèm khi đọc API.
 5. Quay lại trình soạn thảo, chọn hàm `caiDat` → **Chạy** → cấp quyền khi Google hỏi (chọn tài khoản của bạn → Nâng cao → Đi tới dự án).
    Hàm này thêm các cột chấm điểm, tab *Nhật ký nguồn*, *Nhật ký chạy*, bổ sung trạng thái nguồn ở tab *Danh mục*.

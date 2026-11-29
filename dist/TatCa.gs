@@ -21,7 +21,7 @@ var CFG = {
   MAX_AGE_DAYS: 3,
 
   // Gemini
-  GEMINI_MODEL_DEFAULT: 'gemini-2.5-flash',
+  GEMINI_MODEL_DEFAULT: 'gemini-3.8-flash',
   GEMINI_BATCH: 15,              // số tin mỗi lần gọi phân loại
   GEMINI_MAX_ITEMS_PER_RUN: 60,  // trần số tin gửi Gemini mỗi lần chạy
   MIN_AI_RELEVANCE: 0.5,         // dưới ngưỡng này thì bỏ tin

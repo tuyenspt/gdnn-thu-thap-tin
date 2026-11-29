@@ -112,7 +112,7 @@ function processSocial_(ctx, cands, stats, start, notes) {
   var hasKey = !!getProp_('GEMINI_API_KEY', '');
   if (hasKey) pool = pool.slice(0, CFG.GEMINI_MAX_ITEMS_PER_RUN);
 
-  var accepted = [];
+  var accepted = [], skipped = 0;
   for (var b = 0; b < pool.length; b += CFG.GEMINI_BATCH) {
     if (timeLeft_(start) < 40000) { notes.push('Hết giờ khi phân loại'); break; }
     var batch = pool.slice(b, b + CFG.GEMINI_BATCH);
@@ -123,6 +123,9 @@ function processSocial_(ctx, cands, stats, start, notes) {
     batch.forEach(function (it, k) {
       var c = ai && ai[k] ? ai[k] : fallbackClassify_(it);
       if (Number(c.lien_quan) < CFG.MIN_AI_RELEVANCE) return;
+      // Lọc chặt: chỉ giữ VBQPPL, dự thảo, vi phạm, xử lý; hoặc bài rất liên quan
+      var focus = CFG.SOCIAL_FOCUS_TYPES.indexOf(String(c.loai_tin)) !== -1;
+      if (!focus && Number(c.lien_quan) < CFG.SOCIAL_MIN_RELEVANCE) { skipped++; return; }
       it.ai = c;
       accepted.push(it);
     });
@@ -146,6 +149,7 @@ function processSocial_(ctx, cands, stats, start, notes) {
   });
   appendObjects_(ctx.news, rows);
   stats.written = rows.length;
+  if (skipped) notes.push('Bỏ ' + skipped + ' bài tin chung (không thuộc nhóm trọng tâm)');
 
   // Thống kê nguồn
   var scan = {}, rel = {};

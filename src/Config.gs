@@ -102,6 +102,10 @@ var CFG = {
   SERPER_ENDPOINT: { 'facebook.com': 'search', 'tiktok.com': 'videos' },
   SOCIAL_TRACKED_PER_DAY: 10,   // số fanpage/tài khoản đã theo dõi được tra mỗi ngày
   SOCIAL_MAX_AGE_DAYS: 10,
+  // Bài MXH chỉ được ghi khi thuộc nhóm trọng tâm, hoặc điểm liên quan >= SOCIAL_MIN_RELEVANCE
+  SOCIAL_FOCUS_TYPES: ['VBQPPL mới ban hành', 'Dự thảo lấy ý kiến', 'Sửa đổi, bãi bỏ, hết hiệu lực',
+    'Vi phạm được phản ánh', 'Xử lý, kết luận thanh tra'],
+  SOCIAL_MIN_RELEVANCE: 0.8,
   SERPER_TIME_FILTER: 'qdr:w',  // chỉ lấy kết quả Google lập chỉ mục trong 1 tuần
   SERPER_NUM: 10,               // gói miễn phí trả tối đa 10 kết quả mỗi truy vấn
   SERPER_MAX_PER_DAY: 40,       // trần số lượt gọi Serper mỗi ngày (chống tốn credit)

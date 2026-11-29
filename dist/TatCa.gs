@@ -104,6 +104,10 @@ var CFG = {
   SERPER_ENDPOINT: { 'facebook.com': 'search', 'tiktok.com': 'videos' },
   SOCIAL_TRACKED_PER_DAY: 10,   // số fanpage/tài khoản đã theo dõi được tra mỗi ngày
   SOCIAL_MAX_AGE_DAYS: 10,
+  // Bài MXH chỉ được ghi khi thuộc nhóm trọng tâm, hoặc điểm liên quan >= SOCIAL_MIN_RELEVANCE
+  SOCIAL_FOCUS_TYPES: ['VBQPPL mới ban hành', 'Dự thảo lấy ý kiến', 'Sửa đổi, bãi bỏ, hết hiệu lực',
+    'Vi phạm được phản ánh', 'Xử lý, kết luận thanh tra'],
+  SOCIAL_MIN_RELEVANCE: 0.8,
   SERPER_TIME_FILTER: 'qdr:w',  // chỉ lấy kết quả Google lập chỉ mục trong 1 tuần
   SERPER_NUM: 10,               // gói miễn phí trả tối đa 10 kết quả mỗi truy vấn
   SERPER_MAX_PER_DAY: 40,       // trần số lượt gọi Serper mỗi ngày (chống tốn credit)
@@ -1136,7 +1140,7 @@ function processSocial_(ctx, cands, stats, start, notes) {
   var hasKey = !!getProp_('GEMINI_API_KEY', '');
   if (hasKey) pool = pool.slice(0, CFG.GEMINI_MAX_ITEMS_PER_RUN);
 
-  var accepted = [];
+  var accepted = [], skipped = 0;
   for (var b = 0; b < pool.length; b += CFG.GEMINI_BATCH) {
     if (timeLeft_(start) < 40000) { notes.push('Hết giờ khi phân loại'); break; }
     var batch = pool.slice(b, b + CFG.GEMINI_BATCH);
@@ -1147,6 +1151,9 @@ function processSocial_(ctx, cands, stats, start, notes) {
     batch.forEach(function (it, k) {
       var c = ai && ai[k] ? ai[k] : fallbackClassify_(it);
       if (Number(c.lien_quan) < CFG.MIN_AI_RELEVANCE) return;
+      // Lọc chặt: chỉ giữ VBQPPL, dự thảo, vi phạm, xử lý; hoặc bài rất liên quan
+      var focus = CFG.SOCIAL_FOCUS_TYPES.indexOf(String(c.loai_tin)) !== -1;
+      if (!focus && Number(c.lien_quan) < CFG.SOCIAL_MIN_RELEVANCE) { skipped++; return; }
       it.ai = c;
       accepted.push(it);
     });
@@ -1170,6 +1177,7 @@ function processSocial_(ctx, cands, stats, start, notes) {
   });
   appendObjects_(ctx.news, rows);
   stats.written = rows.length;
+  if (skipped) notes.push('Bỏ ' + skipped + ' bài tin chung (không thuộc nhóm trọng tâm)');
 
   // Thống kê nguồn
   var scan = {}, rel = {};

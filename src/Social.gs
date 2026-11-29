@@ -14,14 +14,14 @@ function timMangXaHoi() {
     var jobs = socialJobs_(ctx);
     stats.sources = jobs.length;
 
-    var res = serperSearchMany_(jobs.map(function (j) { return j.q; }));
+    var res = serperSearchMany_(jobs);
     var cands = [];
     jobs.forEach(function (j, k) {
       var r = res[k];
       if (!r.ok) { stats.errors++; notes.push(r.error.slice(0, 150)); return; }
       if (j.srcIdx >= 0) ctx.src.set(ctx.src.rows[j.srcIdx], 'Lần lấy cuối', fmtDate_(new Date()));
       r.items.forEach(function (o) {
-        var it = socialItem_(ctx, o);
+        var it = socialItem_(ctx, o, j.platform);
         if (it) cands.push(it);
       });
     });
@@ -40,7 +40,9 @@ function timMangXaHoi() {
 function socialJobs_(ctx) {
   var jobs = [];
   CFG.SOCIAL_QUERIES.forEach(function (q) {
-    CFG.SOCIAL_PLATFORMS.forEach(function (p) { jobs.push({ q: 'site:' + p + ' ' + q, srcIdx: -1 }); });
+    CFG.SOCIAL_PLATFORMS.forEach(function (p) {
+      jobs.push({ q: 'site:' + p + ' ' + q, endpoint: CFG.SERPER_ENDPOINT[p] || 'search', platform: p, srcIdx: -1 });
+    });
   });
   var tracked = [];
   ctx.src.rows.forEach(function (r, i) {
@@ -53,27 +55,31 @@ function socialJobs_(ctx) {
   });
   tracked.sort(function (a, b) { return a.last - b.last; });
   tracked.slice(0, CFG.SOCIAL_TRACKED_PER_DAY).forEach(function (t) {
-    jobs.push({ q: 'site:' + t.key + ' (nghề OR "thường xuyên" OR "trung cấp" OR "9+" OR tuyển sinh)', srcIdx: t.i });
+    var p = t.key.split('/')[0];
+    jobs.push({ q: 'site:' + t.key + ' trường nghề trung cấp tuyển sinh', endpoint: 'search', platform: p, srcIdx: t.i });
   });
   return jobs;
 }
 
 /** Đổi một kết quả Serper thành tin ứng viên; bỏ kết quả không phải bài/video MXH. */
-function socialItem_(ctx, o) {
+function socialItem_(ctx, o, platformDomain) {
   var url = String(o.link || '').trim();
-  var key = sourceKeyOf_(url);
+  var gotoLink = isGoogleGoto_(url);
+  // Link chuyển hướng của Google: không biết tài khoản, chỉ biết nền tảng (theo truy vấn) và tên kênh
+  var key = gotoLink ? (platformDomain || '') : sourceKeyOf_(url);
   if (!/^https?:\/\//.test(url) || !isSocialKey_(key)) return null;
   var platform = key.indexOf('tiktok') === 0 ? 'TikTok' : (key.indexOf('youtube') === 0 ? 'YouTube' : 'Facebook');
   var title = cleanSocialTitle_(o.title);
   var snippet = String(o.snippet || '').trim();
   if (title.length < 15 && snippet) title = snippet.slice(0, 120);
   var known = ctx.byKey[key];
-  var name = known !== undefined ? ctx.src.get(ctx.src.rows[known], 'Tên nguồn') : '';
+  var name = known !== undefined && key.indexOf('/') > 0 ? ctx.src.get(ctx.src.rows[known], 'Tên nguồn') : '';
+  if (!name) name = o.channel || '';
   if (!name && key.indexOf('/') > 0) name = isSocialPostUrl_(url) ? key.split('/').slice(1).join('/') : title.slice(0, 80);
   return {
     title: title, summary: snippet, link: url, date: parseSerperDate_(o.date),
-    sourceKey: key, sourceName: name || platform, platform: platform,
-    isPost: isSocialPostUrl_(url), channel: 'Serper (' + platform + ')'
+    sourceKey: key, sourceName: name || platform, platform: platform, viaGoogle: gotoLink,
+    isPost: gotoLink || isSocialPostUrl_(url), channel: 'Serper (' + platform + ')'
   };
 }
 
@@ -95,8 +101,9 @@ function processSocial_(ctx, cands, stats, start, notes) {
     if (it.sourceKey.indexOf('/') > 0) accounts[it.sourceKey] = accounts[it.sourceKey] || it;
     if (!it.isPost) return;
     if (it.date && daysBetween_(it.date, now) > CFG.SOCIAL_MAX_AGE_DAYS) return;
-    var lk = linkKey_(it.link);
-    if (ctx.links[lk] || seenL[lk] || ctx.titles[titleKey_(it.title)]) return;
+    // Link google.com/goto khác nhau ở tham số nên so trùng theo tiêu đề
+    var lk = it.viaGoogle ? 'goto:' + titleKey_(it.title) : linkKey_(it.link);
+    if ((!it.viaGoogle && ctx.links[lk]) || seenL[lk] || ctx.titles[titleKey_(it.title)]) return;
     seenL[lk] = 1;
     pool.push(it);
   });
@@ -134,7 +141,9 @@ function processSocial_(ctx, cands, stats, start, notes) {
     }
   });
 
-  var rows = accepted.map(function (it) { return newsRow_(ctx, it, CFG.REVIEW_SOCIAL, 'Mạng xã hội, cần kiểm chứng'); });
+  var rows = accepted.map(function (it) {
+    return newsRow_(ctx, it, CFG.REVIEW_SOCIAL, 'Mạng xã hội, cần kiểm chứng' + (it.viaGoogle ? '; link qua Google, mở bằng trình duyệt' : ''));
+  });
   appendObjects_(ctx.news, rows);
   stats.written = rows.length;
 

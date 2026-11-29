@@ -86,20 +86,24 @@ var CFG = {
   GNEWS_WINDOW: 'when:2d',
 
   // Tìm Facebook/TikTok công khai qua Serper.dev (kết quả Google Search thật, không qua Gemini).
-  // Mỗi truy vấn được chạy riêng cho từng nền tảng: site:facebook.com và site:tiktok.com.
+  // Mỗi cụm từ được chạy riêng cho từng nền tảng (site:facebook.com, site:tiktok.com).
+  // Lưu ý gói miễn phí của Serper: KHÔNG dùng dấu ngoặc kép cùng site: (bị lỗi "Query pattern not allowed").
   SOCIAL_QUERIES: [
-    '"giáo dục nghề nghiệp" OR "trường nghề" OR "học nghề"',
-    '"giáo dục thường xuyên" OR "GDNN-GDTX"',
-    '"trường trung cấp" OR "tuyển sinh trung cấp"',
-    '"hệ 9+" OR "trung học nghề" OR "học nghề sau THCS"',
-    '"liên kết đào tạo" (doanh nghiệp) (nghề OR trung cấp OR cao đẳng)',
-    '(trường nghề OR trung cấp OR "hệ 9+") (lừa đảo OR "vi phạm" OR "bằng giả" OR "phản ánh")'
+    'giáo dục nghề nghiệp',
+    'trường nghề tuyển sinh',
+    'trung tâm GDNN-GDTX',
+    'trường trung cấp',
+    'học nghề sau THCS hệ 9+',
+    'liên kết đào tạo doanh nghiệp trường nghề',
+    'trung cấp lừa đảo bằng cấp'
   ],
   SOCIAL_PLATFORMS: ['facebook.com', 'tiktok.com'],
+  // Facebook dùng tìm kiếm web thường; TikTok dùng tab Video của Google (có tên kênh, ngày đăng)
+  SERPER_ENDPOINT: { 'facebook.com': 'search', 'tiktok.com': 'videos' },
   SOCIAL_TRACKED_PER_DAY: 10,   // số fanpage/tài khoản đã theo dõi được tra mỗi ngày
   SOCIAL_MAX_AGE_DAYS: 10,
   SERPER_TIME_FILTER: 'qdr:w',  // chỉ lấy kết quả Google lập chỉ mục trong 1 tuần
-  SERPER_NUM: 20,               // số kết quả mỗi truy vấn (tối đa 20 vẫn tính 1 lượt)
+  SERPER_NUM: 10,               // gói miễn phí trả tối đa 10 kết quả mỗi truy vấn
   SERPER_MAX_PER_DAY: 40,       // trần số lượt gọi Serper mỗi ngày (chống tốn credit)
 
   // Chống nguồn rác

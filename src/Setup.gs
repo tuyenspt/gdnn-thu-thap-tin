@@ -100,7 +100,7 @@ function kiemTraGemini() {
 
 /** Gọi thử một truy vấn Serper (tốn 1 lượt) và báo số kết quả. */
 function kiemTraSerper() {
-  var r = serperSearchMany_(['site:facebook.com "giáo dục nghề nghiệp"'])[0];
+  var r = serperSearchMany_(['site:facebook.com giáo dục nghề nghiệp'])[0];
   if (!r.ok) throw new Error(r.error);
   toast_('Serper OK: ' + r.items.length + ' kết quả. Ví dụ: ' + (r.items[0] ? r.items[0].link : '(không có)'));
 }

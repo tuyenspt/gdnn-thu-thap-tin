@@ -7,9 +7,9 @@ function serperKey_() {
 }
 
 /** Tạo tham số một truy vấn Serper (dùng cho fetchAll). */
-function serperRequest_(q, key) {
+function serperRequest_(q, key, endpoint) {
   return {
-    url: 'https://google.serper.dev/search',
+    url: 'https://google.serper.dev/' + (endpoint || 'search'),
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { 'X-API-KEY': key },
     payload: JSON.stringify({ q: q, gl: 'vn', hl: 'vi', num: CFG.SERPER_NUM, tbs: CFG.SERPER_TIME_FILTER })
@@ -17,10 +17,12 @@ function serperRequest_(q, key) {
 }
 
 /**
- * Chạy nhiều truy vấn song song. Trả về mảng cùng thứ tự: {ok, items:[{title, link, snippet, date}], error}.
+ * Chạy nhiều truy vấn song song. queries: chuỗi, hoặc {q, endpoint} (endpoint 'search' | 'videos').
+ * Trả về mảng cùng thứ tự: {ok, items:[{title, link, snippet, date, channel}], error}.
  * Tự dừng khi chạm trần SERPER_MAX_PER_DAY.
  */
 function serperSearchMany_(queries) {
+  queries = queries.map(function (q) { return typeof q === 'string' ? { q: q, endpoint: 'search' } : q; });
   var key = serperKey_();
   var left = CFG.SERPER_MAX_PER_DAY - dailyCounter_('serper');
   var run = queries.slice(0, Math.max(0, left));
@@ -29,7 +31,7 @@ function serperSearchMany_(queries) {
   });
   if (!run.length) return out;
   dailyCounter_('serper', run.length);
-  var resps = UrlFetchApp.fetchAll(run.map(function (q) { return serperRequest_(q, key); }));
+  var resps = UrlFetchApp.fetchAll(run.map(function (j) { return serperRequest_(j.q, key, j.endpoint); }));
   resps.forEach(function (r, i) {
     var code = r.getResponseCode();
     if (code !== 200) {
@@ -38,8 +40,8 @@ function serperSearchMany_(queries) {
     }
     var data = {};
     try { data = JSON.parse(r.getContentText()); } catch (e) { /* để trống */ }
-    out[i] = { ok: true, items: (data.organic || []).map(function (o) {
-      return { title: o.title || '', link: o.link || '', snippet: o.snippet || '', date: o.date || '' };
+    out[i] = { ok: true, items: (data.organic || data.videos || []).map(function (o) {
+      return { title: o.title || '', link: o.link || '', snippet: o.snippet || '', date: o.date || '', channel: o.channel || '' };
     }) };
   });
   return out;
@@ -66,4 +68,9 @@ function parseSerperDate_(s, now) {
 /** Bỏ đuôi " | Facebook", " - TikTok"... khỏi tiêu đề kết quả. */
 function cleanSocialTitle_(title) {
   return String(title || '').replace(/\s*[|\-–]\s*(Facebook|TikTok|YouTube)\s*$/i, '').trim();
+}
+
+/** Google đôi khi trả link chuyển hướng google.com/goto?url=... (không giải mã được từ máy chủ, người bấm vẫn mở được). */
+function isGoogleGoto_(url) {
+  return /^https?:\/\/(www\.)?google\.[a-z.]+\/(goto|url)\?/i.test(String(url || ''));
 }
